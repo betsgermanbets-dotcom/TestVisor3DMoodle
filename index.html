@@ -11,6 +11,11 @@
   </script>
 
   <style>
+:root {
+  --colorfondo1: #b9d9f5;
+  --colorfondo2: #ffffff;
+
+    
     body {
       font-family: system-ui, sans-serif;
       margin: 0;
@@ -68,8 +73,8 @@
 
     <div class="controles">
       <span class="etiqueta">Fondo:</span>
-      <button id="azul" type="button">Blue</button>
-      <button id="blanco" type="button">White</button>
+<button id="azul" type="button">Color fondo 1</button>
+<button id="blanco" type="button">Color fondo 2</button>
 
       <span class="etiqueta">Tamaño:</span>
       <select id="tamano">
@@ -107,17 +112,24 @@
     visor.src = "./models/" + encodeURIComponent(modelo);
 
     // Fondo
-    function cambiarFondo(color) {
-      visor.style.background = color === "blue" ? "#b9d9f5" : "#ffffff";
+function cambiarFondo(color) {
+  visor.style.background =
+    color === "colorfondo1"
+      ? "var(--colorfondo1)"
+      : "var(--colorfondo2)";
 
-      botonAzul.classList.toggle("activo", color === "blue");
-      botonBlanco.classList.toggle("activo", color === "white");
-    }
+  botonAzul.classList.toggle("activo", color === "colorfondo1");
+  botonBlanco.classList.toggle("activo", color === "colorfondo2");
+}
 
-    botonAzul.addEventListener("click", () => cambiarFondo("blue"));
-    botonBlanco.addEventListener("click", () => cambiarFondo("white"));
+botonAzul.addEventListener("click", () => cambiarFondo("colorfondo1"));
+botonBlanco.addEventListener("click", () => cambiarFondo("colorfondo2"));
 
-    cambiarFondo(parametros.get("fondo") === "blue" ? "blue" : "white");
+cambiarFondo(
+  parametros.get("fondo") === "colorfondo1"
+    ? "colorfondo1"
+    : "colorfondo2"
+);
 
     // Tamaño
     function cambiarTamano(tamano) {
