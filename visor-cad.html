@@ -6,6 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Visor CAD 3D</title>
 
+  <!-- Mapa de importaciones de Three.js -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"
+    }
+  }
+  </script>
+
   <style>
     :root {
       --fondo1: #F54927;
@@ -112,8 +121,8 @@
 
   <div class="controles">
     <span class="etiqueta">Fondo:</span>
-    <button id="botonFondo1">Fondo1</button>
-    <button id="botonFondo2">Fondo2</button>
+    <button id="botonFondo1" type="button">Fondo1</button>
+    <button id="botonFondo2" type="button">Fondo2</button>
 
     <span class="etiqueta">Tamaño:</span>
     <select id="tamano">
@@ -151,14 +160,13 @@
   </div>
 
   <div id="visor"></div>
-  <div id="mensaje">Cargando modelo...</div>
+  <div id="mensaje">Preparando visor...</div>
 
 </main>
 
 <script type="module">
 
-  import * as THREE from
-    "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+  import * as THREE from "three";
 
   import { GLTFLoader } from
     "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js";
@@ -167,7 +175,7 @@
     "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/controls/OrbitControls.js";
 
 
-  // CONFIGURACIÓN INICIAL
+  // CONFIGURACIÓN
 
   const parametros = new URLSearchParams(window.location.search);
 
@@ -178,7 +186,7 @@
 
   const colorAristas = 0xFFFF00;
 
-  let modelo3D;
+  let modelo3D = null;
   let aristas = [];
 
   let anguloActual = 20;
@@ -204,7 +212,6 @@
   );
 
   renderizador.outputColorSpace = THREE.SRGBColorSpace;
-
   renderizador.toneMapping = THREE.ACESFilmicToneMapping;
   renderizador.toneMappingExposure = 1;
 
@@ -248,18 +255,15 @@
 
   function cambiarFondo(color) {
 
-    const colorCSS =
-      color === "fondo1"
-        ? "var(--fondo1)"
-        : "var(--fondo2)";
-
-    visor.style.background = colorCSS;
-
     const colorReal = color === "fondo1"
       ? 0xF54927
       : 0x0E5B6B;
 
     escena.background = new THREE.Color(colorReal);
+    visor.style.background =
+      color === "fondo1"
+        ? "var(--fondo1)"
+        : "var(--fondo2)";
 
     botonFondo1.classList.toggle(
       "activo",
@@ -351,7 +355,7 @@
 
     (error) => {
 
-      console.error(error);
+      console.error("Error cargando el modelo:", error);
 
       mensaje.textContent =
         "Error al cargar el modelo. Comprueba el nombre del archivo.";
@@ -393,7 +397,6 @@
 
     controlesCamara.target.set(0, 0, 0);
     controlesCamara.update();
-
   }
 
 
@@ -404,14 +407,19 @@
     // Eliminar las líneas anteriores
 
     aristas.forEach(linea => {
+
       linea.parent.remove(linea);
+
       linea.geometry.dispose();
       linea.material.dispose();
+
     });
 
     aristas = [];
 
     if (!modelo3D) return;
+
+    modelo3D.updateMatrixWorld(true);
 
     modelo3D.traverse(objeto => {
 
@@ -433,22 +441,20 @@
         materialAristas
       );
 
-      // Mantener la transformación de la pieza original
+      // La geometría está en coordenadas locales
+      // de la malla, por lo que conservamos su transformación.
 
-      lineas.position.copy(objeto.position);
-      lineas.quaternion.copy(objeto.quaternion);
-      lineas.scale.copy(objeto.scale);
-
-      objeto.parent.add(lineas);
+      objeto.add(lineas);
 
       aristas.push(lineas);
 
     });
 
+    modelo3D.updateMatrixWorld(true);
   }
 
 
-  // CONTROL DEL ÁNGULO DE DETECCIÓN
+  // CONTROL DEL ÁNGULO
 
   const selectorAngulo = document.getElementById("angulo");
   const valorAngulo = document.getElementById("valorAngulo");
@@ -464,7 +470,7 @@
   });
 
 
-  // ACTUALIZAR TAMAÑO DEL VISOR
+  // ACTUALIZAR TAMAÑO
 
   function actualizarTamaño() {
 
