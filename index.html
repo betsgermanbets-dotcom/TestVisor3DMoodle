@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Visor 3D configurable</title>
+  <title>Visor de modelos 3D configurable</title>
 
   <script type="module"
     src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.1.0/model-viewer.min.js">
@@ -37,6 +37,14 @@
       margin-bottom: 15px;
     }
 
+    .grupo-control {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
     button, select {
       padding: 9px 14px;
       border: 1px solid #bbb;
@@ -64,6 +72,29 @@
       font-size: 14px;
       font-weight: 600;
     }
+
+    .valor {
+      font-size: 13px;
+      min-width: 35px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 130px;
+      cursor: pointer;
+    }
+
+    .panel-iluminacion {
+      background: #e8ebef;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 15px;
+    }
+
+    .panel-iluminacion h3 {
+      font-size: 15px;
+      margin: 0 0 12px 0;
+    }
   </style>
 </head>
 
@@ -82,17 +113,49 @@
         <option value="medium">Mediano</option>
         <option value="large">Grande</option>
       </select>
+    </div>
 
-<span class="etiqueta">Iluminación:</span>
-<input
-  id="iluminacion"
-  type="range"
-  min="0"
-  max="3"
-  step="0.1"
-  value="1">
-<span id="valorIluminacion">1.0</span>
-      
+    <div class="panel-iluminacion">
+      <h3>Configuración visual</h3>
+
+      <div class="grupo-control">
+        <label class="etiqueta" for="iluminacion">
+          Intensidad:
+        </label>
+        <input
+          id="iluminacion"
+          type="range"
+          min="0.2"
+          max="2.5"
+          step="0.1"
+          value="1">
+        <span class="valor" id="valorIluminacion">1.0</span>
+      </div>
+
+      <div class="grupo-control">
+        <label class="etiqueta" for="contraste">
+          Contraste:
+        </label>
+        <input
+          id="contraste"
+          type="range"
+          min="0.5"
+          max="2"
+          step="0.05"
+          value="1">
+        <span class="valor" id="valorContraste">1.00</span>
+      </div>
+
+      <div class="grupo-control">
+        <label class="etiqueta" for="sombras">
+          Sombras:
+        </label>
+        <input
+          id="sombras"
+          type="checkbox"
+          checked>
+        <span class="valor" id="valorSombras">Activadas</span>
+      </div>
     </div>
 
     <model-viewer
@@ -112,12 +175,22 @@
     const botonFondo1 = document.getElementById("botonFondo1");
     const botonFondo2 = document.getElementById("botonFondo2");
     const selectorTamano = document.getElementById("tamano");
+
+    // CONTROLES VISUALES
     const selectorIluminacion = document.getElementById("iluminacion");
     const valorIluminacion = document.getElementById("valorIluminacion");
+
+    const selectorContraste = document.getElementById("contraste");
+    const valorContraste = document.getElementById("valorContraste");
+
+    const selectorSombras = document.getElementById("sombras");
+    const valorSombras = document.getElementById("valorSombras");
+
 
     // MODELO 3D
     const modelo = parametros.get("modelo") || "Cuchara.glb";
     visor.src = "./models/" + encodeURIComponent(modelo);
+
 
     // FONDO
     function cambiarFondo(color) {
@@ -135,6 +208,7 @@
 
     const fondoInicial = parametros.get("fondo");
     cambiarFondo(fondoInicial === "fondo1" ? "fondo1" : "fondo2");
+
 
     // TAMAÑO
     function cambiarTamano(tamano) {
@@ -161,19 +235,53 @@
 
     cambiarTamano(tamanoInicial);
 
-// ILUMINACIÓN
-function cambiarIluminacion(valor) {
-  visor.setAttribute("exposure", valor);
-  selectorIluminacion.value = valor;
-  valorIluminacion.textContent = Number(valor).toFixed(1);
-}
 
-selectorIluminacion.addEventListener("input", () => {
-  cambiarIluminacion(selectorIluminacion.value);
-});
+    // INTENSIDAD (EXPOSICIÓN)
+    function cambiarIluminacion(valor) {
+      visor.setAttribute("exposure", valor);
+      selectorIluminacion.value = valor;
+      valorIluminacion.textContent = Number(valor).toFixed(1);
+    }
 
-cambiarIluminacion(1);
-    
+    selectorIluminacion.addEventListener("input", () => {
+      cambiarIluminacion(selectorIluminacion.value);
+    });
+
+    cambiarIluminacion(1);
+
+
+    // CONTRASTE
+    function cambiarContraste(valor) {
+      visor.style.filter = "contrast(" + valor + ")";
+      selectorContraste.value = valor;
+      valorContraste.textContent = Number(valor).toFixed(2);
+    }
+
+    selectorContraste.addEventListener("input", () => {
+      cambiarContraste(selectorContraste.value);
+    });
+
+    cambiarContraste(1);
+
+
+    // SOMBRAS
+    function cambiarSombras(activadas) {
+      visor.setAttribute(
+        "shadow-intensity",
+        activadas ? "1" : "0"
+      );
+
+      valorSombras.textContent = activadas
+        ? "Activadas"
+        : "Desactivadas";
+    }
+
+    selectorSombras.addEventListener("change", () => {
+      cambiarSombras(selectorSombras.checked);
+    });
+
+    cambiarSombras(true);
+
   </script>
 </body>
 </html>
