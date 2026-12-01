@@ -102,11 +102,11 @@
     const botonFondo2 = document.getElementById("botonFondo2");
     const selectorTamano = document.getElementById("tamano");
 
-    // Modelo
+    // MODELO 3D
     const modelo = parametros.get("modelo") || "Cuchara.glb";
     visor.src = "./models/" + encodeURIComponent(modelo);
 
-    // Fondo
+    // FONDO
     function cambiarFondo(color) {
       visor.style.background =
         color === "fondo1"
@@ -120,13 +120,10 @@
     botonFondo1.addEventListener("click", () => cambiarFondo("fondo1"));
     botonFondo2.addEventListener("click", () => cambiarFondo("fondo2"));
 
-    cambiarFondo(
-      parametros.get("fondo") === "fondo1"
-        ? "fondo1"
-        : "fondo2"
-    );
+    const fondoInicial = parametros.get("fondo");
+    cambiarFondo(fondoInicial === "fondo1" ? "fondo1" : "fondo2");
 
-    // Tamaño
+    // TAMAÑO
     function cambiarTamano(tamano) {
       const alturas = {
         small: "300px",
@@ -135,14 +132,21 @@
       };
 
       selectorTamano.value = tamano;
-      visor.style.height = alturas[tamano] || alturas.medium;
+      visor.style.height = alturas[tamano];
     }
 
     selectorTamano.addEventListener("change", () => {
       cambiarTamano(selectorTamano.value);
     });
 
-    cambiarTamano(parametros.get("tamano") || "medium");
+    const tamanosPermitidos = ["small", "medium", "large"];
+    const tamanoSolicitado = parametros.get("tamano");
+
+    const tamanoInicial = tamanosPermitidos.includes(tamanoSolicitado)
+      ? tamanoSolicitado
+      : "medium";
+
+    cambiarTamano(tamanoInicial);
   </script>
 </body>
 </html>
