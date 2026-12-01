@@ -82,15 +82,11 @@
         <option value="medium">Mediano</option>
         <option value="large">Grande</option>
       </select>
-
-      <button id="giro" type="button">Giro automático: Sí</button>
     </div>
 
     <model-viewer
       id="visor"
       camera-controls
-      auto-rotate
-      rotation-per-second="20deg"
       shadow-intensity="1"
       exposure="1"
       interaction-prompt="auto"
@@ -105,7 +101,6 @@
     const botonFondo1 = document.getElementById("botonFondo1");
     const botonFondo2 = document.getElementById("botonFondo2");
     const selectorTamano = document.getElementById("tamano");
-    const botonGiro = document.getElementById("giro");
 
     // Modelo
     const modelo = parametros.get("modelo") || "Cuchara.glb";
@@ -148,23 +143,6 @@
     });
 
     cambiarTamano(parametros.get("tamano") || "medium");
-
-    // Giro automático
-    function cambiarGiro(activo) {
-      if (activo) {
-        visor.setAttribute("auto-rotate", "");
-        botonGiro.textContent = "Giro automático: Sí";
-      } else {
-        visor.removeAttribute("auto-rotate");
-        botonGiro.textContent = "Giro automático: No";
-      }
-    }
-
-    botonGiro.addEventListener("click", () => {
-      cambiarGiro(!visor.hasAttribute("auto-rotate"));
-    });
-
-    cambiarGiro(parametros.get("giro") !== "0");
   </script>
 </body>
 </html>
