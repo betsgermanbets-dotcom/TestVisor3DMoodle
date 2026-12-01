@@ -1,0 +1,506 @@
+
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visor CAD 3D</title>
+
+  <style>
+    :root {
+      --fondo1: #F54927;
+      --fondo2: #0E5B6B;
+      --colorAristas: #FFFF00;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f3f5f7;
+      color: #222;
+    }
+
+    main {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    .controles {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    .grupo-control {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    button, select {
+      padding: 9px 14px;
+      border: 1px solid #bbb;
+      border-radius: 7px;
+      background: white;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    button.activo {
+      outline: 2px solid #333;
+      font-weight: bold;
+    }
+
+    .etiqueta {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .valor {
+      font-size: 13px;
+      min-width: 35px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 140px;
+    }
+
+    #visor {
+      width: 100%;
+      height: 450px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: white;
+      position: relative;
+    }
+
+    #visor canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .panel {
+      background: #e8ebef;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 15px;
+    }
+
+    .panel h3 {
+      font-size: 15px;
+      margin: 0 0 12px;
+    }
+
+    #mensaje {
+      font-size: 13px;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+
+<body>
+<main>
+
+  <h2>Visor CAD 3D</h2>
+
+  <div class="controles">
+    <span class="etiqueta">Fondo:</span>
+    <button id="botonFondo1">Fondo1</button>
+    <button id="botonFondo2">Fondo2</button>
+
+    <span class="etiqueta">Tamaño:</span>
+    <select id="tamano">
+      <option value="small">Pequeño</option>
+      <option value="medium">Mediano</option>
+      <option value="large">Grande</option>
+    </select>
+  </div>
+
+  <div class="panel">
+    <h3>Visualización de aristas</h3>
+
+    <div class="grupo-control">
+      <label class="etiqueta" for="angulo">
+        Detección de aristas:
+      </label>
+
+      <input
+        id="angulo"
+        type="range"
+        min="1"
+        max="90"
+        step="1"
+        value="20">
+
+      <span class="valor" id="valorAngulo">20°</span>
+    </div>
+
+    <div class="grupo-control">
+      <span class="etiqueta">Color de aristas:</span>
+      <span style="color:#FFFF00; background:#333; padding:4px 8px; border-radius:4px">
+        Amarillo
+      </span>
+    </div>
+  </div>
+
+  <div id="visor"></div>
+  <div id="mensaje">Cargando modelo...</div>
+
+</main>
+
+<script type="module">
+
+  import * as THREE from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+
+  import { GLTFLoader } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js";
+
+  import { OrbitControls } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/controls/OrbitControls.js";
+
+
+  // CONFIGURACIÓN INICIAL
+
+  const parametros = new URLSearchParams(window.location.search);
+
+  const modelo = parametros.get("modelo") || "Cuchara.glb";
+
+  const visor = document.getElementById("visor");
+  const mensaje = document.getElementById("mensaje");
+
+  const colorAristas = 0xFFFF00;
+
+  let modelo3D;
+  let aristas = [];
+
+  let anguloActual = 20;
+
+
+  // ESCENA
+
+  const escena = new THREE.Scene();
+
+  const camara = new THREE.PerspectiveCamera(
+    45,
+    1,
+    0.01,
+    1000
+  );
+
+  const renderizador = new THREE.WebGLRenderer({
+    antialias: true
+  });
+
+  renderizador.setPixelRatio(
+    Math.min(window.devicePixelRatio, 2)
+  );
+
+  renderizador.outputColorSpace = THREE.SRGBColorSpace;
+
+  renderizador.toneMapping = THREE.ACESFilmicToneMapping;
+  renderizador.toneMappingExposure = 1;
+
+  visor.appendChild(renderizador.domElement);
+
+
+  // CÁMARA Y CONTROLES
+
+  const controlesCamara = new OrbitControls(
+    camara,
+    renderizador.domElement
+  );
+
+  controlesCamara.enableDamping = true;
+  controlesCamara.dampingFactor = 0.06;
+
+
+  // ILUMINACIÓN
+
+  const luzAmbiente = new THREE.HemisphereLight(
+    0xffffff,
+    0x777777,
+    2
+  );
+
+  escena.add(luzAmbiente);
+
+  const luzPrincipal = new THREE.DirectionalLight(
+    0xffffff,
+    2
+  );
+
+  luzPrincipal.position.set(5, 8, 6);
+  escena.add(luzPrincipal);
+
+
+  // FONDO
+
+  const botonFondo1 = document.getElementById("botonFondo1");
+  const botonFondo2 = document.getElementById("botonFondo2");
+
+  function cambiarFondo(color) {
+
+    const colorCSS =
+      color === "fondo1"
+        ? "var(--fondo1)"
+        : "var(--fondo2)";
+
+    visor.style.background = colorCSS;
+
+    const colorReal = color === "fondo1"
+      ? 0xF54927
+      : 0x0E5B6B;
+
+    escena.background = new THREE.Color(colorReal);
+
+    botonFondo1.classList.toggle(
+      "activo",
+      color === "fondo1"
+    );
+
+    botonFondo2.classList.toggle(
+      "activo",
+      color === "fondo2"
+    );
+  }
+
+  botonFondo1.addEventListener(
+    "click",
+    () => cambiarFondo("fondo1")
+  );
+
+  botonFondo2.addEventListener(
+    "click",
+    () => cambiarFondo("fondo2")
+  );
+
+  const fondoInicial = parametros.get("fondo");
+
+  cambiarFondo(
+    fondoInicial === "fondo1" ? "fondo1" : "fondo2"
+  );
+
+
+  // TAMAÑO
+
+  const selectorTamano = document.getElementById("tamano");
+
+  function cambiarTamano(tamano) {
+
+    const alturas = {
+      small: "300px",
+      medium: "450px",
+      large: "65vh"
+    };
+
+    selectorTamano.value = tamano;
+    visor.style.height = alturas[tamano];
+
+    actualizarTamaño();
+  }
+
+  selectorTamano.addEventListener("change", () => {
+    cambiarTamano(selectorTamano.value);
+  });
+
+  const tamanosPermitidos = [
+    "small",
+    "medium",
+    "large"
+  ];
+
+  const tamanoSolicitado = parametros.get("tamano");
+
+  cambiarTamano(
+    tamanosPermitidos.includes(tamanoSolicitado)
+      ? tamanoSolicitado
+      : "medium"
+  );
+
+
+  // CARGAR MODELO
+
+  const cargador = new GLTFLoader();
+
+  cargador.load(
+    "./models/" + encodeURIComponent(modelo),
+
+    (resultado) => {
+
+      modelo3D = resultado.scene;
+
+      escena.add(modelo3D);
+
+      centrarModelo();
+
+      crearAristas(anguloActual);
+
+      mensaje.textContent = "Modelo cargado correctamente.";
+
+    },
+
+    undefined,
+
+    (error) => {
+
+      console.error(error);
+
+      mensaje.textContent =
+        "Error al cargar el modelo. Comprueba el nombre del archivo.";
+
+    }
+  );
+
+
+  // CENTRAR Y AJUSTAR MODELO
+
+  function centrarModelo() {
+
+    const caja = new THREE.Box3().setFromObject(modelo3D);
+
+    const centro = caja.getCenter(new THREE.Vector3());
+
+    const dimensiones = caja.getSize(new THREE.Vector3());
+
+    modelo3D.position.sub(centro);
+
+    const mayor = Math.max(
+      dimensiones.x,
+      dimensiones.y,
+      dimensiones.z
+    );
+
+    const distancia =
+      mayor / (2 * Math.tan(THREE.MathUtils.degToRad(camara.fov / 2)));
+
+    camara.position.set(
+      distancia * 1.7,
+      distancia * 1.2,
+      distancia * 1.7
+    );
+
+    camara.near = mayor / 1000;
+    camara.far = mayor * 100;
+    camara.updateProjectionMatrix();
+
+    controlesCamara.target.set(0, 0, 0);
+    controlesCamara.update();
+
+  }
+
+
+  // CREAR ARISTAS
+
+  function crearAristas(angulo) {
+
+    // Eliminar las líneas anteriores
+
+    aristas.forEach(linea => {
+      linea.parent.remove(linea);
+      linea.geometry.dispose();
+      linea.material.dispose();
+    });
+
+    aristas = [];
+
+    if (!modelo3D) return;
+
+    modelo3D.traverse(objeto => {
+
+      if (!objeto.isMesh) return;
+
+      const geometriaAristas = new THREE.EdgesGeometry(
+        objeto.geometry,
+        angulo
+      );
+
+      const materialAristas = new THREE.LineBasicMaterial({
+        color: colorAristas,
+        depthTest: true,
+        depthWrite: false
+      });
+
+      const lineas = new THREE.LineSegments(
+        geometriaAristas,
+        materialAristas
+      );
+
+      // Mantener la transformación de la pieza original
+
+      lineas.position.copy(objeto.position);
+      lineas.quaternion.copy(objeto.quaternion);
+      lineas.scale.copy(objeto.scale);
+
+      objeto.parent.add(lineas);
+
+      aristas.push(lineas);
+
+    });
+
+  }
+
+
+  // CONTROL DEL ÁNGULO DE DETECCIÓN
+
+  const selectorAngulo = document.getElementById("angulo");
+  const valorAngulo = document.getElementById("valorAngulo");
+
+  selectorAngulo.addEventListener("input", () => {
+
+    anguloActual = Number(selectorAngulo.value);
+
+    valorAngulo.textContent = anguloActual + "°";
+
+    crearAristas(anguloActual);
+
+  });
+
+
+  // ACTUALIZAR TAMAÑO DEL VISOR
+
+  function actualizarTamaño() {
+
+    const ancho = visor.clientWidth;
+    const alto = visor.clientHeight;
+
+    if (!ancho || !alto) return;
+
+    renderizador.setSize(ancho, alto, false);
+
+    camara.aspect = ancho / alto;
+    camara.updateProjectionMatrix();
+
+  }
+
+  const observador = new ResizeObserver(actualizarTamaño);
+
+  observador.observe(visor);
+
+
+  // ANIMACIÓN
+
+  function animar() {
+
+    requestAnimationFrame(animar);
+
+    controlesCamara.update();
+
+    renderizador.render(escena, camara);
+
+  }
+
+  actualizarTamaño();
+  animar();
+
+</script>
+
+</body>
+</html>
