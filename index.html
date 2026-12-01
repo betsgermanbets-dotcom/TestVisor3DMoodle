@@ -82,6 +82,17 @@
         <option value="medium">Mediano</option>
         <option value="large">Grande</option>
       </select>
+
+<span class="etiqueta">Iluminación:</span>
+<input
+  id="iluminacion"
+  type="range"
+  min="0"
+  max="3"
+  step="0.1"
+  value="1">
+<span id="valorIluminacion">1.0</span>
+      
     </div>
 
     <model-viewer
@@ -101,6 +112,8 @@
     const botonFondo1 = document.getElementById("botonFondo1");
     const botonFondo2 = document.getElementById("botonFondo2");
     const selectorTamano = document.getElementById("tamano");
+    const selectorIluminacion = document.getElementById("iluminacion");
+    const valorIluminacion = document.getElementById("valorIluminacion");
 
     // MODELO 3D
     const modelo = parametros.get("modelo") || "Cuchara.glb";
@@ -147,6 +160,20 @@
       : "medium";
 
     cambiarTamano(tamanoInicial);
+
+// ILUMINACIÓN
+function cambiarIluminacion(valor) {
+  visor.setAttribute("exposure", valor);
+  selectorIluminacion.value = valor;
+  valorIluminacion.textContent = Number(valor).toFixed(1);
+}
+
+selectorIluminacion.addEventListener("input", () => {
+  cambiarIluminacion(selectorIluminacion.value);
+});
+
+cambiarIluminacion(1);
+    
   </script>
 </body>
 </html>
