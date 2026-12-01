@@ -11,11 +11,11 @@
   </script>
 
   <style>
-:root {
-  --colorfondo1: #F54927;
-  --colorfondo2: #0E5B6B;
-}
-    
+    :root {
+      --fondo1: #F54927;
+      --fondo2: #0E5B6B;
+    }
+
     body {
       font-family: system-ui, sans-serif;
       margin: 0;
@@ -73,8 +73,8 @@
 
     <div class="controles">
       <span class="etiqueta">Fondo:</span>
-<button id="azul" type="button">Color fondo 1</button>
-<button id="blanco" type="button">Color fondo 2</button>
+      <button id="botonFondo1" type="button">Fondo1</button>
+      <button id="botonFondo2" type="button">Fondo2</button>
 
       <span class="etiqueta">Tamaño:</span>
       <select id="tamano">
@@ -102,8 +102,8 @@
     const parametros = new URLSearchParams(window.location.search);
 
     const visor = document.getElementById("visor");
-    const botonAzul = document.getElementById("azul");
-    const botonBlanco = document.getElementById("blanco");
+    const botonFondo1 = document.getElementById("botonFondo1");
+    const botonFondo2 = document.getElementById("botonFondo2");
     const selectorTamano = document.getElementById("tamano");
     const botonGiro = document.getElementById("giro");
 
@@ -112,24 +112,24 @@
     visor.src = "./models/" + encodeURIComponent(modelo);
 
     // Fondo
-function cambiarFondo(color) {
-  visor.style.background =
-    color === "colorfondo1"
-      ? "var(--colorfondo1)"
-      : "var(--colorfondo2)";
+    function cambiarFondo(color) {
+      visor.style.background =
+        color === "fondo1"
+          ? "var(--fondo1)"
+          : "var(--fondo2)";
 
-  botonAzul.classList.toggle("activo", color === "colorfondo1");
-  botonBlanco.classList.toggle("activo", color === "colorfondo2");
-}
+      botonFondo1.classList.toggle("activo", color === "fondo1");
+      botonFondo2.classList.toggle("activo", color === "fondo2");
+    }
 
-botonAzul.addEventListener("click", () => cambiarFondo("colorfondo1"));
-botonBlanco.addEventListener("click", () => cambiarFondo("colorfondo2"));
+    botonFondo1.addEventListener("click", () => cambiarFondo("fondo1"));
+    botonFondo2.addEventListener("click", () => cambiarFondo("fondo2"));
 
-cambiarFondo(
-  parametros.get("fondo") === "colorfondo1"
-    ? "colorfondo1"
-    : "colorfondo2"
-);
+    cambiarFondo(
+      parametros.get("fondo") === "fondo1"
+        ? "fondo1"
+        : "fondo2"
+    );
 
     // Tamaño
     function cambiarTamano(tamano) {
