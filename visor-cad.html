@@ -245,6 +245,9 @@
   import { LineMaterial } from
     "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/LineMaterial.js";
 
+  import { mergeVertices } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/utils/BufferGeometryUtils.js";
+
 
   // CONFIGURACIÓN
 
@@ -497,8 +500,7 @@
 
     modelo3D.updateMatrixWorld(true);
 
-    // Primero recopilamos las mallas.
-    // Así evitamos modificar el árbol durante traverse().
+    // Recopilar las mallas antes de crear las líneas
 
     const mallas = [];
 
@@ -510,14 +512,47 @@
 
     });
 
-    // Ahora creamos las aristas de cada malla
+    // Crear las aristas de cada malla
 
     mallas.forEach(objeto => {
 
+      // Crear geometría auxiliar con posiciones e índices.
+      // No modificamos la geometría original del modelo.
+
+      const geometriaPosiciones = new THREE.BufferGeometry();
+
+      geometriaPosiciones.setAttribute(
+        "position",
+        objeto.geometry.getAttribute("position").clone()
+      );
+
+      if (objeto.geometry.index) {
+        geometriaPosiciones.setIndex(
+          objeto.geometry.index.clone()
+        );
+      }
+
+      // Unir vértices que ocupan la misma posición.
+      // Esto ayuda a recuperar aristas entre caras
+      // cuyos vértices estaban duplicados en el GLB.
+
+      const geometriaUnida = mergeVertices(
+        geometriaPosiciones,
+        1e-5
+      );
+
+      geometriaPosiciones.dispose();
+
+      // Detectar aristas sobre la geometría unificada
+
       const geometriaAristas = new THREE.EdgesGeometry(
-        objeto.geometry,
+        geometriaUnida,
         angulo
       );
+
+      geometriaUnida.dispose();
+
+      // Convertir los segmentos a LineSegmentsGeometry
 
       const posiciones = geometriaAristas.getAttribute("position");
 
@@ -534,8 +569,7 @@
         depthWrite: false
       });
 
-      // Establecer el grosor directamente en el uniforme.
-      // Evitamos el setter linewidth del material.
+      // Grosor de las líneas
 
       materialAristas.uniforms.linewidth.value = grosorActual;
 
@@ -549,8 +583,8 @@
         materialAristas
       );
 
-      // Las líneas utilizan las coordenadas locales
-      // de la malla, igual que su geometría original.
+      // Mantener las líneas en las coordenadas locales
+      // de cada pieza.
 
       objeto.add(lineas);
 
