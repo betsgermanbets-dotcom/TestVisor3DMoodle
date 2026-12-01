@@ -1,31 +1,62 @@
+
 <!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prueba de visor 3D</title>
-  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.1.0/model-viewer.min.js"></script>
+  <title>Visor 3D</title>
+
+  <script type="module"
+    src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.1.0/model-viewer.min.js">
+  </script>
+
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #f3f5f7; color: #222; }
-    main { max-width: 900px; margin: auto; }
-    model-viewer { width: 100%; height: 65vh; min-height: 360px; background: blue; border-radius: 12px; }
-    p { line-height: 1.5; }
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #f3f5f7;
+      color: #222;
+    }
+
+    main {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    model-viewer {
+      width: 100%;
+      height: 65vh;
+      min-height: 360px;
+      background: white;
+      border-radius: 12px;
+    }
   </style>
 </head>
+
 <body>
   <main>
-    <h1>Prueba de visor 3D</h1>
+    <h1>Visor de modelos 3D</h1>
     <p>Arrastra con el ratón para girar el modelo y usa la rueda para acercar o alejar.</p>
+
     <model-viewer
-      src="https://betsgermanbets-dotcom.github.io/TestVisor3DMoodle/models/color%20Y.glb"
+      id="visor"
       camera-controls
       auto-rotate
       rotation-per-second="20deg"
       shadow-intensity="1"
       exposure="1"
       interaction-prompt="auto"
-      alt="Modelo 3D de un astronauta">
+      alt="Modelo 3D">
     </model-viewer>
   </main>
+
+  <script>
+    const parametros = new URLSearchParams(window.location.search);
+    const modelo = parametros.get("modelo") || "Cuchara.glb";
+
+    document.getElementById("visor").src =
+      "./models/" + encodeURIComponent(modelo);
+  </script>
 </body>
 </html>
