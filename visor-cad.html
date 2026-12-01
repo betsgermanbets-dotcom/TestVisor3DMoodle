@@ -19,7 +19,6 @@
     :root {
       --fondo1: #F54927;
       --fondo2: #0E5B6B;
-      --colorAristas: #FFFF00;
     }
 
     body {
@@ -78,6 +77,38 @@
 
     input[type="range"] {
       width: 140px;
+    }
+
+    /* Botones C, M e Y */
+
+    .boton-color {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 2px solid #777;
+      border-radius: 6px;
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .boton-color.activo {
+      outline: 2px solid #222;
+      outline-offset: 2px;
+    }
+
+    #botonC {
+      background: #00FFFF;
+      color: #111;
+    }
+
+    #botonM {
+      background: #FF00FF;
+      color: white;
+    }
+
+    #botonY {
+      background: #FFFF00;
+      color: #111;
     }
 
     #visor {
@@ -153,9 +184,40 @@
 
     <div class="grupo-control">
       <span class="etiqueta">Color de aristas:</span>
-      <span style="color:#FFFF00; background:#333; padding:4px 8px; border-radius:4px">
-        Amarillo
-      </span>
+
+      <button
+        id="botonC"
+        class="boton-color"
+        type="button"
+        title="Aristas cyan">C</button>
+
+      <button
+        id="botonM"
+        class="boton-color"
+        type="button"
+        title="Aristas magenta">M</button>
+
+      <button
+        id="botonY"
+        class="boton-color activo"
+        type="button"
+        title="Aristas amarillas">Y</button>
+    </div>
+
+    <div class="grupo-control">
+      <label class="etiqueta" for="grosor">
+        Grosor de aristas:
+      </label>
+
+      <input
+        id="grosor"
+        type="range"
+        min="1"
+        max="8"
+        step="0.5"
+        value="2">
+
+      <span class="valor" id="valorGrosor">2 px</span>
     </div>
   </div>
 
@@ -174,6 +236,15 @@
   import { OrbitControls } from
     "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/controls/OrbitControls.js";
 
+  import { Line2 } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/Line2.js";
+
+  import { LineGeometry } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/LineGeometry.js";
+
+  import { LineMaterial } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/LineMaterial.js";
+
 
   // CONFIGURACIÓN
 
@@ -184,12 +255,14 @@
   const visor = document.getElementById("visor");
   const mensaje = document.getElementById("mensaje");
 
-  const colorAristas = 0xFFFF00;
-
   let modelo3D = null;
   let aristas = [];
 
   let anguloActual = 20;
+  let grosorActual = 2;
+
+  // Color inicial: amarillo
+  let colorAristas = 0xFFFF00;
 
 
   // ESCENA
@@ -260,6 +333,7 @@
       : 0x0E5B6B;
 
     escena.background = new THREE.Color(colorReal);
+
     visor.style.background =
       color === "fondo1"
         ? "var(--fondo1)"
@@ -430,23 +504,43 @@
         angulo
       );
 
-      const materialAristas = new THREE.LineBasicMaterial({
+      // Convertir los segmentos detectados a LineGeometry
+
+      const posiciones = geometriaAristas.getAttribute("position");
+
+      const geometriaLineas = new LineGeometry();
+
+      geometriaLineas.setPositions(
+        Array.from(posiciones.array)
+      );
+
+      const materialAristas = new LineMaterial({
         color: colorAristas,
+        linewidth: grosorActual,
+        worldUnits: false,
         depthTest: true,
         depthWrite: false
       });
 
-      const lineas = new THREE.LineSegments(
-        geometriaAristas,
-        materialAristas
+      // La resolución permite calcular el grosor en píxeles
+
+      materialAristas.resolution.set(
+        visor.clientWidth,
+        visor.clientHeight
       );
 
-      // La geometría está en coordenadas locales
-      // de la malla, por lo que conservamos su transformación.
+      const lineas = new Line2(
+        geometriaLineas,
+        materialAristas
+      );
 
       objeto.add(lineas);
 
       aristas.push(lineas);
+
+      // Liberar la geometría temporal
+
+      geometriaAristas.dispose();
 
     });
 
@@ -470,6 +564,65 @@
   });
 
 
+  // CONTROL DEL COLOR
+
+  const botonC = document.getElementById("botonC");
+  const botonM = document.getElementById("botonM");
+  const botonY = document.getElementById("botonY");
+
+  function cambiarColorAristas(color, botonSeleccionado) {
+
+    colorAristas = color;
+
+    // Cambiar el color sin reconstruir las aristas
+
+    aristas.forEach(linea => {
+      linea.material.color.setHex(color);
+    });
+
+    // Marcar el botón seleccionado
+
+    [botonC, botonM, botonY].forEach(boton => {
+      boton.classList.toggle(
+        "activo",
+        boton === botonSeleccionado
+      );
+    });
+  }
+
+  botonC.addEventListener("click", () => {
+    cambiarColorAristas(0x00FFFF, botonC);
+  });
+
+  botonM.addEventListener("click", () => {
+    cambiarColorAristas(0xFF00FF, botonM);
+  });
+
+  botonY.addEventListener("click", () => {
+    cambiarColorAristas(0xFFFF00, botonY);
+  });
+
+
+  // CONTROL DEL GROSOR
+
+  const selectorGrosor = document.getElementById("grosor");
+  const valorGrosor = document.getElementById("valorGrosor");
+
+  selectorGrosor.addEventListener("input", () => {
+
+    grosorActual = Number(selectorGrosor.value);
+
+    valorGrosor.textContent = grosorActual + " px";
+
+    // Actualizar el grosor de todas las aristas existentes
+
+    aristas.forEach(linea => {
+      linea.material.linewidth = grosorActual;
+    });
+
+  });
+
+
   // ACTUALIZAR TAMAÑO
 
   function actualizarTamaño() {
@@ -483,6 +636,12 @@
 
     camara.aspect = ancho / alto;
     camara.updateProjectionMatrix();
+
+    // Actualizar resolución de los materiales Line2
+
+    aristas.forEach(linea => {
+      linea.material.resolution.set(ancho, alto);
+    });
 
   }
 
