@@ -236,11 +236,11 @@
   import { OrbitControls } from
     "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/controls/OrbitControls.js";
 
-  import { Line2 } from
-    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/Line2.js";
+  import { LineSegments2 } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/LineSegments2.js";
 
-  import { LineGeometry } from
-    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/LineGeometry.js";
+  import { LineSegmentsGeometry } from
+    "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/LineSegmentsGeometry.js";
 
   import { LineMaterial } from
     "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/lines/LineMaterial.js";
@@ -478,11 +478,13 @@
 
   function crearAristas(angulo) {
 
-    // Eliminar las líneas anteriores
+    // Eliminar las aristas anteriores
 
     aristas.forEach(linea => {
 
-      linea.parent.remove(linea);
+      if (linea.parent) {
+        linea.parent.remove(linea);
+      }
 
       linea.geometry.dispose();
       linea.material.dispose();
@@ -495,20 +497,31 @@
 
     modelo3D.updateMatrixWorld(true);
 
+    // Primero recopilamos las mallas.
+    // Así evitamos modificar el árbol durante traverse().
+
+    const mallas = [];
+
     modelo3D.traverse(objeto => {
 
-      if (!objeto.isMesh) return;
+      if (objeto.isMesh) {
+        mallas.push(objeto);
+      }
+
+    });
+
+    // Ahora creamos las aristas de cada malla
+
+    mallas.forEach(objeto => {
 
       const geometriaAristas = new THREE.EdgesGeometry(
         objeto.geometry,
         angulo
       );
 
-      // Convertir los segmentos detectados a LineGeometry
-
       const posiciones = geometriaAristas.getAttribute("position");
 
-      const geometriaLineas = new LineGeometry();
+      const geometriaLineas = new LineSegmentsGeometry();
 
       geometriaLineas.setPositions(
         Array.from(posiciones.array)
@@ -516,29 +529,32 @@
 
       const materialAristas = new LineMaterial({
         color: colorAristas,
-        linewidth: grosorActual,
         worldUnits: false,
         depthTest: true,
         depthWrite: false
       });
 
-      // La resolución permite calcular el grosor en píxeles
+      // Establecer el grosor directamente en el uniforme.
+      // Evitamos el setter linewidth del material.
+
+      materialAristas.uniforms.linewidth.value = grosorActual;
 
       materialAristas.resolution.set(
         visor.clientWidth,
         visor.clientHeight
       );
 
-      const lineas = new Line2(
+      const lineas = new LineSegments2(
         geometriaLineas,
         materialAristas
       );
 
+      // Las líneas utilizan las coordenadas locales
+      // de la malla, igual que su geometría original.
+
       objeto.add(lineas);
 
       aristas.push(lineas);
-
-      // Liberar la geometría temporal
 
       geometriaAristas.dispose();
 
@@ -574,19 +590,17 @@
 
     colorAristas = color;
 
-    // Cambiar el color sin reconstruir las aristas
-
     aristas.forEach(linea => {
       linea.material.color.setHex(color);
     });
 
-    // Marcar el botón seleccionado
-
     [botonC, botonM, botonY].forEach(boton => {
+
       boton.classList.toggle(
         "activo",
         boton === botonSeleccionado
       );
+
     });
   }
 
@@ -614,10 +628,10 @@
 
     valorGrosor.textContent = grosorActual + " px";
 
-    // Actualizar el grosor de todas las aristas existentes
-
     aristas.forEach(linea => {
-      linea.material.linewidth = grosorActual;
+
+      linea.material.uniforms.linewidth.value = grosorActual;
+
     });
 
   });
@@ -637,10 +651,12 @@
     camara.aspect = ancho / alto;
     camara.updateProjectionMatrix();
 
-    // Actualizar resolución de los materiales Line2
+    // Actualizar resolución de las líneas
 
     aristas.forEach(linea => {
+
       linea.material.resolution.set(ancho, alto);
+
     });
 
   }
