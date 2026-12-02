@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visor 3D configurable</title>
+
+  <!-- three.js (versión fijada) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --fondo1: #F54927;
+      --fondo2: #0E5B6B;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f3f5f7;
+      color: #222;
+    }
+
+    main {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    .controles {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    button, select {
+      padding: 9px 14px;
+      border: 1px solid #bbb;
+      border-radius: 7px;
+      background: white;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    button:focus-visible, select:focus-visible {
+      outline: 2px solid #1a73e8;
+      outline-offset: 2px;
+    }
+
+    button.activo {
+      outline: 2px solid #333;
+      font-weight: bold;
+    }
+
+    #visor {
+      position: relative;
+      width: 100%;
+      height: 450px;
+      background: var(--fondo2);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    #visor.arrastrando {
+      outline: 3px dashed #1a73e8;
+      outline-offset: 4px;
+    }
+
+    #visor canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #estado {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      color: white;
+      font-size: 15px;
+      pointer-events: none;
+    }
+
+    .etiqueta {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    #nombreArchivo {
+      font-size: 14px;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h2>Visor de modelos 3D</h2>
+
+    <div class="controles">
+      <span class="etiqueta">Archivo:</span>
+      <button id="botonArchivo" type="button">Cargar desde mi ordenador</button>
+      <input id="archivo" type="file" accept=".glb,.gltf,.stl" hidden>
+      <span id="nombreArchivo"></span>
+    </div>
+
+    <div class="controles">
+      <span class="etiqueta">Vista:</span>
+      <button id="botonSolido" type="button" data-vista="solido">Sólido</button>
+      <button id="botonMalla" type="button" data-vista="malla">Malla</button>
+      <button id="botonAristas" type="button" data-vista="aristas">Aristas</button>
+      <button id="botonVertices" type="button" data-vista="vertices">Vértices</button>
+      <button id="botonCentrar" type="button">Centrar</button>
+    </div>
+
+    <div class="controles">
+      <span class="etiqueta">Fondo:</span>
+      <button id="botonFondo1" type="button">Fondo1</button>
+      <button id="botonFondo2" type="button">Fondo2</button>
+
+      <span class="etiqueta">Tamaño:</span>
+      <select id="tamano">
+        <option value="small">Pequeño</option>
+        <option value="medium">Mediano</option>
+        <option value="large">Grande</option>
+      </select>
+    </div>
+
+    <div id="visor" role="img" aria-label="Modelo 3D">
+      <div id="estado"></div>
+    </div>
+  </main>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { STLLoader } from "three/addons/loaders/STLLoader.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+
+    const parametros = new URLSearchParams(window.location.search);
+
+    const contenedor = document.getElementById("visor");
+    const estado = document.getElementById("estado");
+    const botonFondo1 = document.getElementById("botonFondo1");
+    const botonFondo2 = document.getElementById("botonFondo2");
+    const selectorTamano = document.getElementById("tamano");
+    const botonCentrar = document.getElementById("botonCentrar");
+    const botonesVista = document.querySelectorAll("button[data-vista]");
+    const botonArchivo = document.getElementById("botonArchivo");
+    const entradaArchivo = document.getElementById("archivo");
+    const nombreArchivo = document.getElementById("nombreArchivo");
+
+    /* ---------------------------------------------------------
+       AJUSTES (puedes cambiar estos valores)
+    --------------------------------------------------------- */
+    const MODELO_POR_DEFECTO = "";    // p. ej. "Cuchara.glb". Vacío = no carga nada al abrir
+    const ANGULO_ARISTAS = 20;        // grados: ángulo mínimo para marcar una arista
+    const TAMANO_PUNTOS = 5;          // píxeles
+    const COLOR_SOLIDO_STL = 0xe6e6e6;
+    const EXTENSIONES = ["glb", "gltf", "stl"];
+
+    // Colores de las capas según haya o no sólido visible
+    const COLORES = {
+      conSolido: { linea: 0x1b1b1b, punto: 0xd6246e },
+      sinSolido: { linea: 0xffffff, punto: 0xffe14d }
+    };
+
+    /* ---------------------------------------------------------
+       ESCENA, CÁMARA Y RENDER
+    --------------------------------------------------------- */
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    contenedor.appendChild(renderer.domElement);
+
+    const escena = new THREE.Scene();
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const camara = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+    escena.add(camara);
+
+    // Luz que acompaña a la cámara
+    escena.add(new THREE.HemisphereLight(0xffffff, 0x666666, 0.6));
+    const luzCamara = new THREE.DirectionalLight(0xffffff, 1.2);
+    luzCamara.position.set(1, 1, 2);
+    camara.add(luzCamara);
+
+    const controles = new OrbitControls(camara, renderer.domElement);
+    controles.enableDamping = true;
+    controles.autoRotate = false;
+
+    let hayCambios = true;
+    controles.addEventListener("change", () => { hayCambios = true; });
+
+    function ajustarTamano() {
+      const ancho = contenedor.clientWidth;
+      const alto = contenedor.clientHeight;
+      if (!ancho || !alto) return;
+      renderer.setSize(ancho, alto, false);
+      camara.aspect = ancho / alto;
+      camara.updateProjectionMatrix();
+      hayCambios = true;
+    }
+    new ResizeObserver(ajustarTamano).observe(contenedor);
+
+    function animar() {
+      requestAnimationFrame(animar);
+      const seMueve = controles.update();
+      if (seMueve || hayCambios) {
+        renderer.render(escena, camara);
+        hayCambios = false;
+      }
+    }
+
+    /* ---------------------------------------------------------
+       MATERIALES DE LAS CAPAS (compartidos por todas las mallas)
+    --------------------------------------------------------- */
+    const materialMalla = new THREE.MeshBasicMaterial({
+      wireframe: true, transparent: true, opacity: 0.6
+    });
+    const materialAristas = new THREE.LineBasicMaterial();
+    const materialPuntos = new THREE.PointsMaterial({
+      size: TAMANO_PUNTOS, sizeAttenuation: false
+    });
+    const materialesCompartidos = new Set([materialMalla, materialAristas, materialPuntos]);
+
+    const capas = { malla: [], aristas: [], vertices: [] };
+    const materialesSolidos = new Set();
+
+    /* ---------------------------------------------------------
+       VISTA (sólido / malla / aristas / vértices, combinables)
+    --------------------------------------------------------- */
+    const vistasValidas = ["solido", "malla", "aristas", "vertices"];
+    const vistaUrl = (parametros.get("vista") || "solido")
+      .split(",")
+      .map(v => v.trim())
+      .filter(v => vistasValidas.includes(v));
+
+    const vista = {
+      solido: vistaUrl.length ? vistaUrl.includes("solido") : true,
+      malla: vistaUrl.includes("malla"),
+      aristas: vistaUrl.includes("aristas"),
+      vertices: vistaUrl.includes("vertices")
+    };
+
+    function aplicarVista() {
+      materialesSolidos.forEach(m => { m.visible = vista.solido; });
+      capas.malla.forEach(o => { o.visible = vista.malla; });
+      capas.aristas.forEach(o => { o.visible = vista.aristas; });
+      capas.vertices.forEach(o => { o.visible = vista.vertices; });
+
+      const c = vista.solido ? COLORES.conSolido : COLORES.sinSolido;
+      materialMalla.color.set(c.linea);
+      materialAristas.color.set(c.linea);
+      materialPuntos.color.set(c.punto);
+
+      botonesVista.forEach(b => {
+        const activo = vista[b.dataset.vista];
+        b.classList.toggle("activo", activo);
+        b.setAttribute("aria-pressed", String(activo));
+      });
+      hayCambios = true;
+    }
+
+    botonesVista.forEach(b => {
+      b.addEventListener("click", () => {
+        vista[b.dataset.vista] = !vista[b.dataset.vista];
+        aplicarVista();
+      });
+    });
+
+    /* ---------------------------------------------------------
+       MENSAJES DE ESTADO
+    --------------------------------------------------------- */
+    function mostrarEstado(texto) {
+      estado.textContent = texto;
+      estado.style.display = "flex";
+    }
+
+    function ocultarEstado() {
+      estado.style.display = "none";
+    }
+
+    /* ---------------------------------------------------------
+       GESTIÓN DEL MODELO (cargar, mostrar, sustituir)
+    --------------------------------------------------------- */
+    let modeloActual = null;
+    let estadoInicial = false;
+    let idCarga = 0;
+
+    function liberarRecursos(objeto) {
+      objeto.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        mats.forEach(m => {
+          if (materialesCompartidos.has(m)) return;
+          Object.values(m).forEach(v => { if (v && v.isTexture) v.dispose(); });
+          m.dispose();
+        });
+      });
+    }
+
+    function limpiarModelo() {
+      if (!modeloActual) return;
+      escena.remove(modeloActual);
+      liberarRecursos(modeloActual);
+      modeloActual = null;
+      capas.malla.length = 0;
+      capas.aristas.length = 0;
+      capas.vertices.length = 0;
+      materialesSolidos.clear();
+      hayCambios = true;
+    }
+
+    function prepararCapas(objeto) {
+      const mallas = [];
+      objeto.traverse(o => { if (o.isMesh) mallas.push(o); });
+
+      mallas.forEach(malla => {
+        // Material sólido: se desplaza un poco para evitar parpadeos con la malla
+        const mats = Array.isArray(malla.material) ? malla.material : [malla.material];
+        mats.forEach(m => {
+          m.polygonOffset = true;
+          m.polygonOffsetFactor = 1;
+          m.polygonOffsetUnits = 1;
+          materialesSolidos.add(m);
+        });
+
+        // Malla (todos los triángulos)
+        const wire = new THREE.Mesh(malla.geometry, materialMalla);
+        malla.add(wire);
+        capas.malla.push(wire);
+
+        // Aristas marcadas
+        const aristas = new THREE.LineSegments(
+          new THREE.EdgesGeometry(malla.geometry, ANGULO_ARISTAS),
+          materialAristas
+        );
+        malla.add(aristas);
+        capas.aristas.push(aristas);
+
+        // Vértices únicos
+        const soloPosicion = new THREE.BufferGeometry();
+        soloPosicion.setAttribute("position", malla.geometry.attributes.position);
+        const unicos = mergeVertices(soloPosicion);
+        unicos.setIndex(null);
+        const puntos = new THREE.Points(unicos, materialPuntos);
+        malla.add(puntos);
+        capas.vertices.push(puntos);
+      });
+    }
+
+    function encuadrar(objeto) {
+      const caja = new THREE.Box3().setFromObject(objeto);
+      const centro = caja.getCenter(new THREE.Vector3());
+      const diagonal = caja.getSize(new THREE.Vector3()).length() || 1;
+
+      objeto.position.sub(centro);
+
+      const distancia = diagonal * 1.2;
+      camara.near = distancia / 100;
+      camara.far = distancia * 100;
+      camara.updateProjectionMatrix();
+      camara.position.set(1, 0.7, 1).normalize().multiplyScalar(distancia);
+
+      controles.target.set(0, 0, 0);
+      controles.minDistance = distancia * 0.1;
+      controles.maxDistance = distancia * 5;
+      controles.update();
+      controles.saveState();
+      estadoInicial = true;
+    }
+
+    function mostrarModelo(objeto) {
+      modeloActual = objeto;
+      escena.add(objeto);
+      prepararCapas(objeto);
+      encuadrar(objeto);
+      aplicarVista();
+      ocultarEstado();
+      ajustarTamano();
+    }
+
+    /**
+     * Carga un modelo desde una URL (servidor o archivo local).
+     * esTemporal = true cuando la URL se creó con URL.createObjectURL.
+     */
+    function cargarModelo(url, extension, nombreVisible, esTemporal, mensajeError) {
+      const id = ++idCarga;
+      mostrarEstado("Cargando «" + nombreVisible + "»…");
+
+      const liberarUrl = () => { if (esTemporal) URL.revokeObjectURL(url); };
+
+      const alCargar = objeto => {
+        liberarUrl();
+        if (id !== idCarga) { liberarRecursos(objeto); return; }
+        limpiarModelo();
+        mostrarModelo(objeto);
+      };
+
+      const alFallar = error => {
+        liberarUrl();
+        if (id !== idCarga) return;
+        console.error(error);
+        limpiarModelo();
+        mostrarEstado(mensajeError);
+      };
+
+      if (extension === "stl") {
+        new STLLoader().load(url, geometria => {
+          const material = new THREE.MeshStandardMaterial({
+            color: COLOR_SOLIDO_STL, metalness: 0.1, roughness: 0.6
+          });
+          alCargar(new THREE.Mesh(geometria, material));
+        }, undefined, alFallar);
+      } else if (extension === "glb" || extension === "gltf") {
+        new GLTFLoader().load(url, gltf => alCargar(gltf.scene), undefined, alFallar);
+      } else {
+        liberarUrl();
+        mostrarEstado("Formato no admitido: usa .glb, .gltf o .stl");
+      }
+    }
+
+    /* ---------------------------------------------------------
+       CARGA DESDE EL ORDENADOR (selector y arrastrar y soltar)
+    --------------------------------------------------------- */
+    function cargarArchivoLocal(archivo) {
+      if (!archivo) return;
+
+      const extension = archivo.name.split(".").pop().toLowerCase();
+      if (!EXTENSIONES.includes(extension)) {
+        mostrarEstado("Formato no admitido: usa .glb, .gltf o .stl");
+        return;
+      }
+
+      nombreArchivo.textContent = archivo.name;
+      cargarModelo(
+        URL.createObjectURL(archivo),
+        extension,
+        archivo.name,
+        true,
+        "No se pudo leer «" + archivo.name + "». Comprueba que es un archivo 3D válido."
+      );
+    }
+
+    botonArchivo.addEventListener("click", () => entradaArchivo.click());
+
+    entradaArchivo.addEventListener("change", () => {
+      cargarArchivoLocal(entradaArchivo.files[0]);
+      entradaArchivo.value = ""; // permite volver a elegir el mismo archivo
+    });
+
+    ["dragenter", "dragover"].forEach(tipo => {
+      contenedor.addEventListener(tipo, e => {
+        e.preventDefault();
+        contenedor.classList.add("arrastrando");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(tipo => {
+      contenedor.addEventListener(tipo, e => {
+        e.preventDefault();
+        contenedor.classList.remove("arrastrando");
+      });
+    });
+
+    contenedor.addEventListener("drop", e => {
+      cargarArchivoLocal(e.dataTransfer.files[0]);
+    });
+
+    botonCentrar.addEventListener("click", () => {
+      if (estadoInicial) controles.reset();
+    });
+
+    /* ---------------------------------------------------------
+       CARGA INICIAL DESDE EL SERVIDOR (parámetro ?modelo=...)
+    --------------------------------------------------------- */
+    const modelo = parametros.get("modelo") || MODELO_POR_DEFECTO;
+
+    if (modelo) {
+      cargarModelo(
+        "./models/" + encodeURIComponent(modelo),
+        modelo.split(".").pop().toLowerCase(),
+        modelo,
+        false,
+        "No se pudo cargar «" + modelo + "». Comprueba que existe en la carpeta models, o elige un archivo."
+      );
+    } else {
+      mostrarEstado("Elige o suelta aquí un archivo .glb, .gltf o .stl");
+    }
+
+    /* ---------------------------------------------------------
+       FONDO
+    --------------------------------------------------------- */
+    function cambiarFondo(color) {
+      contenedor.style.background =
+        color === "fondo1" ? "var(--fondo1)" : "var(--fondo2)";
+
+      botonFondo1.classList.toggle("activo", color === "fondo1");
+      botonFondo2.classList.toggle("activo", color === "fondo2");
+    }
+
+    botonFondo1.addEventListener("click", () => cambiarFondo("fondo1"));
+    botonFondo2.addEventListener("click", () => cambiarFondo("fondo2"));
+
+    const fondoInicial = parametros.get("fondo");
+    cambiarFondo(fondoInicial === "fondo1" ? "fondo1" : "fondo2");
+
+    /* ---------------------------------------------------------
+       TAMAÑO
+    --------------------------------------------------------- */
+    function cambiarTamano(tamano) {
+      const alturas = {
+        small: "300px",
+        medium: "450px",
+        large: "65vh"
+      };
+
+      selectorTamano.value = tamano;
+      contenedor.style.height = alturas[tamano];
+    }
+
+    selectorTamano.addEventListener("change", () => {
+      cambiarTamano(selectorTamano.value);
+    });
+
+    const tamanosPermitidos = ["small", "medium", "large"];
+    const tamanoSolicitado = parametros.get("tamano");
+
+    cambiarTamano(
+      tamanosPermitidos.includes(tamanoSolicitado) ? tamanoSolicitado : "medium"
+    );
+
+    /* ---------------------------------------------------------
+       ARRANQUE
+    --------------------------------------------------------- */
+    aplicarVista();
+    ajustarTamano();
+    animar();
+  </script>
+</body>
+</html>
