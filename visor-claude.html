@@ -1,0 +1,1330 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visor 3D configurable</title>
+
+  <!-- three.js (versión fijada) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --fondo1: #F54927;
+      --fondo2: #0E5B6B;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f3f5f7;
+      color: #222;
+    }
+
+    main {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    #infoRejilla {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    .controles {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 15px;
+    }
+
+    button, select, input[type="number"] {
+      padding: 9px 12px;
+      border: 1px solid #bbb;
+      border-radius: 7px;
+      background: white;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    input[type="number"] {
+      width: 56px;
+      padding-left: 8px;
+      padding-right: 4px;
+      cursor: text;
+    }
+
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid #1a73e8;
+      outline-offset: 2px;
+    }
+
+    button.activo {
+      outline: 2px solid #333;
+      outline-offset: 2px;
+      font-weight: bold;
+    }
+
+    /* Botones de color de las aristas (C, M, Y, K) */
+    button.color {
+      min-width: 38px;
+      padding: 9px 0;
+      font-weight: 700;
+      color: #000;
+    }
+
+    button.color[data-color="k"] {
+      color: #fff;
+    }
+
+    button.icono {
+      min-width: 38px;
+      padding: 9px 8px;
+    }
+
+    #toast {
+      position: absolute;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    #panelEnlace {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      top: 10px;
+      padding: 8px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.7);
+    }
+
+    #panelEnlace input {
+      width: 100%;
+      box-sizing: border-box;
+      font-size: 13px;
+    }
+
+    /* Con el bloqueo activo, arrastrar gira la pieza */
+    #visor.bloqueado canvas { cursor: grab; }
+    #visor.bloqueado canvas:active { cursor: grabbing; }
+
+    /* Botones de fondo con su color */
+    #botonFondo1 { background: var(--fondo1); color: #fff; }
+    #botonFondo2 { background: var(--fondo2); color: #fff; }
+
+    #visor {
+      position: relative;
+      width: 100%;
+      height: 450px;
+      background: var(--fondo2);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    #visor.arrastrando {
+      outline: 3px dashed #1a73e8;
+      outline-offset: 4px;
+    }
+
+    #visor canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #estado {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      color: white;
+      font-size: 15px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h2>Visor de modelos 3D</h2>
+
+    <div class="controles" id="barra">
+      <button id="botonArchivo" type="button" data-mostrar="archivo">Subir archivo</button>
+      <input id="archivo" type="file" hidden>
+
+      <button id="botonAristas" type="button" data-mostrar="aristas">Aristas</button>
+      <button id="botonOcultas" type="button" data-mostrar="ocultas" title="Aristas ocultas (discontinuas)">Ocultas</button>
+      <input id="grosorAristas" type="number" data-mostrar="grosor"
+        aria-label="Grosor de las aristas (píxeles)"
+        title="Grosor de las aristas (píxeles)">
+
+      <button type="button" class="color" data-color="c" data-mostrar="c" aria-label="Aristas en cian" title="Cian">C</button>
+      <button type="button" class="color" data-color="m" data-mostrar="m" aria-label="Aristas en magenta" title="Magenta">M</button>
+      <button type="button" class="color" data-color="y" data-mostrar="y" aria-label="Aristas en amarillo" title="Amarillo">Y</button>
+      <button type="button" class="color" data-color="k" data-mostrar="k" aria-label="Aristas en negro" title="Negro">K</button>
+
+      <button id="botonCentrar" type="button" data-mostrar="centrar">Centrar</button>
+      <button id="botonGirarX" type="button" class="icono" data-mostrar="girarx" aria-label="Girar la pieza 90° sobre el eje X (horizontal)" title="Girar la pieza 90° sobre el eje X (horizontal)">🔄X</button>
+      <button id="botonGirarY" type="button" class="icono" data-mostrar="girary" aria-label="Girar la pieza 90° sobre el eje Y (vertical)" title="Girar la pieza 90° sobre el eje Y (vertical)">🔄Y</button>
+      <button id="botonGirarZ" type="button" class="icono" data-mostrar="girarz" aria-label="Girar la pieza 90° sobre el eje Z (profundidad)" title="Girar la pieza 90° sobre el eje Z (profundidad)">🔄Z</button>
+      <button id="botonBloqueo" type="button" class="icono" data-mostrar="bloqueo" aria-label="Bloquear la cámara: solo girar la pieza" title="Bloquear la cámara: solo girar la pieza">🔒</button>
+
+      <button type="button" data-orientacion="left" data-mostrar="left" title="Vista de la cara izquierda">Left</button>
+      <button type="button" data-orientacion="topleft" data-mostrar="topleft" title="Vista superior, mirando desde la cara izquierda">Top left</button>
+      <button type="button" data-orientacion="right" data-mostrar="right" title="Vista de la cara derecha">Right</button>
+      <button type="button" data-orientacion="topright" data-mostrar="topright" title="Vista superior, mirando desde la cara derecha">Top right</button>
+
+      <button id="botonRejillaSuelo" type="button" data-mostrar="rejillasuelo" title="Rejilla en el suelo">▦ Suelo</button>
+      <button id="botonRejillaPieza" type="button" data-mostrar="rejillapieza" title="Rejilla sobre la pieza">▦ Pieza</button>
+      <button id="botonRejillaFina" type="button" data-mostrar="rejillafina" title="Rejilla más fina (÷10)">÷10</button>
+      <button id="botonRejillaGruesa" type="button" data-mostrar="rejillagruesa" title="Rejilla más gruesa (×10)">×10</button>
+      <button id="botonFlechaLeft" type="button" data-mostrar="flechaleft" title="Flecha de la vista Left">Flecha Left</button>
+      <button id="botonFlechaRight" type="button" data-mostrar="flecharight" title="Flecha de la vista Right">Flecha Right</button>
+
+      <button id="botonFondo1" type="button" data-mostrar="fondo1">Fondo1</button>
+      <button id="botonFondo2" type="button" data-mostrar="fondo2">Fondo2</button>
+
+      <select id="tamano" data-mostrar="tamano" aria-label="Tamaño del visor" title="Tamaño del visor">
+        <option value="small">Pequeño</option>
+        <option value="medium">Mediano</option>
+        <option value="large">Grande</option>
+      </select>
+
+      <button id="botonCaptura" type="button" class="icono" data-mostrar="captura" aria-label="Guardar una captura PNG" title="Guardar una captura PNG">📷</button>
+      <button id="botonEnlace" type="button" class="icono" data-mostrar="enlace" aria-label="Copiar el enlace con la vista actual" title="Copiar el enlace con la vista actual">🔗</button>
+    </div>
+
+    <div id="visor" role="img" aria-label="Modelo 3D">
+      <div id="estado"></div>
+      <div id="infoRejilla" hidden></div>
+      <div id="toast" hidden></div>
+      <div id="panelEnlace" hidden>
+        <input id="campoEnlace" type="text" readonly aria-label="Enlace con la vista actual">
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { STLLoader } from "three/addons/loaders/STLLoader.js";
+    import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+    import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+    import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+
+    const parametros = new URLSearchParams(window.location.search);
+
+    const contenedor = document.getElementById("visor");
+    const estado = document.getElementById("estado");
+    const botonArchivo = document.getElementById("botonArchivo");
+    const entradaArchivo = document.getElementById("archivo");
+    const botonAristas = document.getElementById("botonAristas");
+    const entradaGrosor = document.getElementById("grosorAristas");
+    const botonesColor = document.querySelectorAll("button[data-color]");
+    const botonCentrar = document.getElementById("botonCentrar");
+    const botonGirarX = document.getElementById("botonGirarX");
+    const botonGirarY = document.getElementById("botonGirarY");
+    const botonGirarZ = document.getElementById("botonGirarZ");
+    const botonOcultas = document.getElementById("botonOcultas");
+    const botonCaptura = document.getElementById("botonCaptura");
+    const botonEnlace = document.getElementById("botonEnlace");
+    const toast = document.getElementById("toast");
+    const panelEnlace = document.getElementById("panelEnlace");
+    const campoEnlace = document.getElementById("campoEnlace");
+    const botonBloqueo = document.getElementById("botonBloqueo");
+    const botonesOrientacion = document.querySelectorAll("button[data-orientacion]");
+    const botonFondo1 = document.getElementById("botonFondo1");
+    const botonFondo2 = document.getElementById("botonFondo2");
+    const selectorTamano = document.getElementById("tamano");
+    const botonRejillaSuelo = document.getElementById("botonRejillaSuelo");
+    const botonRejillaPieza = document.getElementById("botonRejillaPieza");
+    const botonRejillaFina = document.getElementById("botonRejillaFina");
+    const botonRejillaGruesa = document.getElementById("botonRejillaGruesa");
+    const botonFlechaLeft = document.getElementById("botonFlechaLeft");
+    const botonFlechaRight = document.getElementById("botonFlechaRight");
+    const infoRejilla = document.getElementById("infoRejilla");
+
+    /* ---------------------------------------------------------
+       AJUSTES (puedes cambiar estos valores)
+    --------------------------------------------------------- */
+    const MODELO_POR_DEFECTO = "";    // p. ej. "Cuchara.glb". Vacío = no carga nada al abrir
+    const ANGULO_ARISTAS = 20;        // grados: ángulo mínimo para marcar una arista
+    const FACTOR_GROSOR_OCULTAS = 0.6;  // grosor de las aristas ocultas respecto al de las visibles
+    const RAYA_OCULTAS = 0.06;          // longitud de la raya de las ocultas (fracción del tamaño de la pieza)
+    const HUECO_OCULTAS = 0.04;         // longitud del hueco entre rayas
+    const GROSOR_INICIAL = 2;         // píxeles
+    const GROSOR_MIN = 0.5;           // píxeles
+    const GROSOR_MAX = 5;             // píxeles
+    const VELOCIDAD_GIRO = 0.01;      // radianes por píxel arrastrado (con el bloqueo activo)
+    const MM_POR_UNIDAD = { mm: 1, cm: 10, m: 1000 };    // milímetros que mide cada unidad
+    const NIVELES_REJILLA = [1, 10, 100, 1000, 10000];   // pasos de rejilla en mm (÷10 / ×10)
+    const PASO_REJILLA_INICIAL = 10;                     // mm
+    const MAX_LINEAS_REJILLA = 1000;                     // líneas por dirección
+
+    // Colores (HEX) de las flechas y de la rejilla del suelo
+    const COLOR_FLECHAS = "#FFFFFF";
+    const COLOR_REJILLA_SUELO = "#FFFFFF";
+    const COLOR_SOLIDO_STL = 0xe6e6e6;
+    const EXTENSIONES = ["glb", "gltf", "stl", "3mf"];
+
+    // Textos y selector de archivos derivados de la lista de extensiones
+    const FORMATOS = EXTENSIONES.map(e => "." + e).join(", ");
+    entradaArchivo.accept = EXTENSIONES.map(e => "." + e).join(",");
+    botonArchivo.title = "Subir archivo (" + FORMATOS + ")";
+
+    // Colores de las aristas (también se usan como fondo de los botones C, M, Y, K)
+    const COLORES_ARISTAS = {
+      c: "#00AEEF",   // cian
+      m: "#EC008C",   // magenta
+      y: "#FFF200",   // amarillo
+      k: "#1B1B1B"    // negro
+    };
+    const COLOR_ARISTAS_INICIAL = "k";
+
+    /* ---------------------------------------------------------
+       ESCENA, CÁMARA Y RENDER
+    --------------------------------------------------------- */
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    contenedor.appendChild(renderer.domElement);
+
+    const escena = new THREE.Scene();
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    // Cámara ortográfica (sin perspectiva: permite la vista isométrica y las vistas técnicas)
+    const camara = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+    escena.add(camara);
+
+    // Distancia de la cámara a la pieza y mitad de la altura visible con zoom 1
+    // (ambas se calculan según el tamaño de cada modelo al cargarlo)
+    let distanciaCamara = 5;
+    let mitadAlto = 2;
+
+    // Luz que acompaña a la cámara
+    escena.add(new THREE.HemisphereLight(0xffffff, 0x666666, 0.6));
+    const luzCamara = new THREE.DirectionalLight(0xffffff, 1.2);
+    luzCamara.position.set(1, 1, 2);
+    camara.add(luzCamara);
+
+    const controles = new OrbitControls(camara, renderer.domElement);
+    controles.enableDamping = true;
+
+    let hayCambios = true;
+    controles.addEventListener("change", () => { hayCambios = true; });
+
+    // Material de las aristas: LineMaterial permite grosor en píxeles
+    // (las líneas normales de WebGL siempre miden 1 px)
+    const limitarGrosor = valor => Math.min(GROSOR_MAX, Math.max(GROSOR_MIN, valor));
+    const grosorSolicitado = parseFloat(parametros.get("grosor"));
+
+    const materialAristas = new LineMaterial({
+      linewidth: Number.isFinite(grosorSolicitado)
+        ? limitarGrosor(grosorSolicitado)
+        : GROSOR_INICIAL
+    });
+
+    function actualizarProyeccion(aspecto) {
+      camara.left = -mitadAlto * aspecto;
+      camara.right = mitadAlto * aspecto;
+      camara.top = mitadAlto;
+      camara.bottom = -mitadAlto;
+      camara.updateProjectionMatrix();
+    }
+
+    function ajustarTamano() {
+      const ancho = contenedor.clientWidth;
+      const alto = contenedor.clientHeight;
+      if (!ancho || !alto) return;
+      renderer.setSize(ancho, alto, false);
+      materialAristas.resolution.set(ancho, alto);
+      sincronizarOcultas();
+      actualizarProyeccion(ancho / alto);
+      hayCambios = true;
+    }
+    new ResizeObserver(ajustarTamano).observe(contenedor);
+
+    function animar() {
+      requestAnimationFrame(animar);
+      const seMueve = controles.update();
+      if (seMueve || hayCambios) {
+        actualizarMatrizRejilla();
+        renderer.render(escena, camara);
+        hayCambios = false;
+      }
+    }
+
+    /* ---------------------------------------------------------
+       CÁMARA (vistas)
+    --------------------------------------------------------- */
+    // Dirección desde la que mira la cámara hacia el centro de la pieza.
+    // En la vista isométrica (cámara en +X, +Y, +Z) la cara que se ve a la izquierda de
+    // la pantalla mira hacia +Z y la de la derecha hacia +X.
+    const DIRECCIONES = {
+      iso: new THREE.Vector3(1, 1, 1),            // isométrica (vista inicial)
+      left: new THREE.Vector3(0, 0, 1),           // de frente a la cara izquierda (+Z)
+      right: new THREE.Vector3(1, 0, 0),          // de frente a la cara derecha (+X)
+      topleft: new THREE.Vector3(0, 1, 0.0001),   // desde arriba; la cara izquierda queda abajo
+      topright: new THREE.Vector3(0.0001, 1, 0)   // desde arriba; la cara derecha queda abajo
+    };
+
+    // Vista inicial (?orientacion=iso|left|right|topleft|topright)
+    const orientacionSolicitada = parametros.get("orientacion");
+    const orientacionInicial = Object.hasOwn(DIRECCIONES, orientacionSolicitada) ? orientacionSolicitada : "iso";
+
+    let vistaActual = orientacionInicial;
+
+    // Coloca la cámara mirando al centro de la pieza desde una de las direcciones
+    function irAVista(nombre) {
+      vistaActual = nombre;
+      controles.target.set(0, 0, 0);
+      camara.zoom = 1;
+      camara.position.copy(DIRECCIONES[nombre]).normalize().multiplyScalar(distanciaCamara);
+      camara.updateProjectionMatrix();
+      controles.update();
+      hayCambios = true;
+    }
+
+    botonesOrientacion.forEach(b => {
+      b.addEventListener("click", () => irAVista(b.dataset.orientacion));
+    });
+
+    /* ---------------------------------------------------------
+       BLOQUEO (la cámara queda fija y arrastrar gira la pieza)
+    --------------------------------------------------------- */
+    let bloqueado = parametros.get("bloqueo") === "1";
+    const lienzo = renderer.domElement;
+    let giroActivo = null;   // { id, x, eje } mientras se arrastra
+
+    function aplicarBloqueo() {
+      controles.enabled = !bloqueado;
+      contenedor.classList.toggle("bloqueado", bloqueado);
+      botonBloqueo.classList.toggle("activo", bloqueado);
+      botonBloqueo.setAttribute("aria-pressed", String(bloqueado));
+    }
+
+    botonBloqueo.addEventListener("click", () => {
+      bloqueado = !bloqueado;
+      aplicarBloqueo();
+    });
+
+    // Eje del mundo (X, Y o Z, con su signo) más alineado con la vertical de la pantalla
+    function ejeMasVertical() {
+      camara.updateMatrixWorld();
+      const arriba = new THREE.Vector3(0, 1, 0).transformDirection(camara.matrixWorld);
+
+      let mejor = null;
+      let mejorProducto = 0;
+      [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
+        .forEach(eje => {
+          const producto = arriba.dot(eje);
+          if (Math.abs(producto) > Math.abs(mejorProducto)) {
+            mejorProducto = producto;
+            mejor = eje;
+          }
+        });
+
+      return mejor.multiplyScalar(Math.sign(mejorProducto));
+    }
+
+    lienzo.addEventListener("pointerdown", e => {
+      if (!bloqueado || !modeloActual || giroActivo || e.button !== 0) return;
+      giroActivo = { id: e.pointerId, x: e.clientX, eje: ejeMasVertical() };
+      lienzo.setPointerCapture(e.pointerId);
+    });
+
+    lienzo.addEventListener("pointermove", e => {
+      if (!giroActivo || e.pointerId !== giroActivo.id) return;
+      if (!bloqueado || !modeloActual) { giroActivo = null; return; }
+
+      const angulo = (e.clientX - giroActivo.x) * VELOCIDAD_GIRO;
+      giroActivo.x = e.clientX;
+
+      // Giro alrededor del centro de la escena, donde está centrada la pieza
+      modeloActual.position.applyAxisAngle(giroActivo.eje, angulo);
+      modeloActual.rotateOnWorldAxis(giroActivo.eje, angulo);
+      hayCambios = true;
+    });
+
+    ["pointerup", "pointercancel"].forEach(tipo => {
+      lienzo.addEventListener(tipo, e => {
+        if (giroActivo && e.pointerId === giroActivo.id) {
+          giroActivo = null;
+          aplicarSuelo();
+        }
+      });
+    });
+
+    /* ---------------------------------------------------------
+       ARISTAS (visibilidad, grosor y color)
+    --------------------------------------------------------- */
+    const capasAristas = [];
+    const capasOcultas = [];
+    const materialesOcultas = [];
+    const materialesSolidos = new Set();
+
+    // Ángulo mínimo entre caras para marcar una arista (?angulo=1..179, en grados):
+    // con un valor menor se marcan más aristas (útil en piezas curvas)
+    const anguloSolicitado = parseFloat(parametros.get("angulo"));
+    const anguloAristas = Number.isFinite(anguloSolicitado)
+      ? Math.min(179, Math.max(1, anguloSolicitado))
+      : ANGULO_ARISTAS;
+
+    // Aristas ocultas (?ocultas=1 abre el visor con ellas activadas)
+    let verOcultas = parametros.get("ocultas") === "1";
+
+    // Las aristas ocultas copian el color y el grosor de las visibles (algo más finas)
+    function sincronizarOcultas() {
+      materialesOcultas.forEach(m => {
+        m.color.copy(materialAristas.color);
+        m.linewidth = Math.max(0.5, materialAristas.linewidth * FACTOR_GROSOR_OCULTAS);
+        m.resolution.copy(materialAristas.resolution);
+      });
+      hayCambios = true;
+    }
+
+    // Visibilidad: ?vista=aristas abre el visor con las aristas activadas
+    let verAristas = (parametros.get("vista") || "")
+      .split(",")
+      .map(v => v.trim())
+      .includes("aristas");
+
+    function aplicarVista() {
+      capasAristas.forEach(o => { o.visible = verAristas; });
+      capasOcultas.forEach(o => { o.visible = verOcultas; });
+      botonAristas.classList.toggle("activo", verAristas);
+      botonAristas.setAttribute("aria-pressed", String(verAristas));
+      botonOcultas.classList.toggle("activo", verOcultas);
+      botonOcultas.setAttribute("aria-pressed", String(verOcultas));
+      hayCambios = true;
+    }
+
+    botonOcultas.addEventListener("click", () => {
+      verOcultas = !verOcultas;
+      aplicarVista();
+    });
+
+    botonAristas.addEventListener("click", () => {
+      verAristas = !verAristas;
+      aplicarVista();
+    });
+
+    // Grosor
+    entradaGrosor.min = GROSOR_MIN;
+    entradaGrosor.max = GROSOR_MAX;
+    entradaGrosor.step = 0.5;
+    entradaGrosor.value = materialAristas.linewidth;
+
+    // Las aristas cóncavas quedan tapadas por las caras vecinas, que están más cerca
+    // de la cámara. Para que se vean con todo su grosor, el sólido se empuja hacia
+    // atrás en proporción al grosor (en píxeles) de la línea.
+    function ajustarProfundidadSolidos() {
+      const factor = 1 + materialAristas.linewidth / 2;
+      materialesSolidos.forEach(m => { m.polygonOffsetFactor = factor; });
+    }
+
+    // Cambia el grosor mientras el usuario escribe (se ignoran valores vacíos o no válidos)
+    entradaGrosor.addEventListener("input", () => {
+      const valor = parseFloat(entradaGrosor.value);
+      if (!Number.isFinite(valor)) return;
+      materialAristas.linewidth = limitarGrosor(valor);
+      ajustarProfundidadSolidos();
+      sincronizarOcultas();
+      hayCambios = true;
+    });
+
+    // Al salir de la casilla se corrige el número mostrado si está fuera de rango o vacío
+    entradaGrosor.addEventListener("change", () => {
+      entradaGrosor.value = materialAristas.linewidth;
+    });
+
+    // Color (?color=c|m|y|k)
+    let colorActual = COLOR_ARISTAS_INICIAL;
+
+    function cambiarColorAristas(clave) {
+      colorActual = clave;
+      materialAristas.color.set(COLORES_ARISTAS[clave]);
+      sincronizarOcultas();
+      botonesColor.forEach(b => {
+        const activo = b.dataset.color === clave;
+        b.classList.toggle("activo", activo);
+        b.setAttribute("aria-pressed", String(activo));
+      });
+      hayCambios = true;
+    }
+
+    botonesColor.forEach(b => {
+      b.style.background = COLORES_ARISTAS[b.dataset.color];
+      b.addEventListener("click", () => cambiarColorAristas(b.dataset.color));
+    });
+
+    const colorSolicitado = (parametros.get("color") || "").toLowerCase();
+    cambiarColorAristas(
+      Object.hasOwn(COLORES_ARISTAS, colorSolicitado) ? colorSolicitado : COLOR_ARISTAS_INICIAL
+    );
+
+    /* ---------------------------------------------------------
+       REJILLAS Y FLECHAS
+    --------------------------------------------------------- */
+    // Estado inicial por URL: ?rejillasuelo=1  ?rejillapieza=1  ?flechaleft=1  ?flecharight=1
+    // ?paso=1|10|100|1000|10000 (mm)  ?unidad=mm|cm|m
+    const rejillas = {
+      suelo: parametros.get("rejillasuelo") === "1",
+      pieza: parametros.get("rejillapieza") === "1"
+    };
+    const flechas = {
+      left: parametros.get("flechaleft") === "1",
+      right: parametros.get("flecharight") === "1"
+    };
+
+    const pasoSolicitado = parseFloat(parametros.get("paso"));
+    let nivelRejilla = NIVELES_REJILLA.includes(pasoSolicitado)
+      ? NIVELES_REJILLA.indexOf(pasoSolicitado)
+      : NIVELES_REJILLA.indexOf(PASO_REJILLA_INICIAL);
+
+    // Unidad con la que el visor recibe el modelo: la de la URL o, si no hay, la del formato.
+    // STL: milímetros. GLB y GLTF: metros. 3MF: metros (el cargador convierte la unidad
+    // del archivo a metros, así que una pieza de 40 mm llega con medidas de 0,04).
+    function unidadParaFormato(extension) {
+      const pedida = (parametros.get("unidad") || "").toLowerCase();
+      if (Object.hasOwn(MM_POR_UNIDAD, pedida)) return MM_POR_UNIDAD[pedida];
+      return extension === "stl" ? MM_POR_UNIDAD.mm : MM_POR_UNIDAD.m;
+    }
+
+    /* --- Rejilla sobre la pieza ---------------------------------
+       Se dibuja modificando el material: las líneas siguen a la pieza (usan sus
+       coordenadas, con origen en su esquina mínima) y cada cara muestra solo las
+       líneas de sus dos ejes, sin pintar nunca una cara entera. */
+    const uRejilla = {
+      uActiva: { value: 0 },
+      uPaso: { value: 1 },
+      uOrigen: { value: new THREE.Vector3() },
+      uMatrizPieza: { value: new THREE.Matrix4() }
+    };
+
+    function aplicarRejillaPieza(material) {
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, uRejilla);
+
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", `#include <common>
+            uniform mat4 uMatrizPieza;
+            varying vec3 vPosRejilla;`)
+          .replace("#include <begin_vertex>", `#include <begin_vertex>
+            vPosRejilla = (uMatrizPieza * modelMatrix * vec4(transformed, 1.0)).xyz;`);
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", `#include <common>
+            uniform float uActiva;
+            uniform float uPaso;
+            uniform vec3 uOrigen;
+            varying vec3 vPosRejilla;`)
+          .replace("#include <color_fragment>", `#include <color_fragment>
+            if (uActiva > 0.5) {
+              vec3 p = (vPosRejilla - uOrigen) / uPaso;
+              vec3 c = cross(dFdx(vPosRejilla), dFdy(vPosRejilla));
+              vec3 n = abs(c) / max(length(c), 1e-12);
+              vec3 d = abs(fract(p - 0.5) - 0.5) / max(fwidth(p), vec3(1e-5));
+              vec3 l = 1.0 - clamp(d, 0.0, 1.0);
+              float linea = (n.x > n.y && n.x > n.z) ? max(l.y, l.z)
+                          : (n.y > n.z)               ? max(l.x, l.z)
+                          :                             max(l.x, l.y);
+              float luz = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+              vec3 colorLinea = luz > 0.3 ? vec3(0.05) : vec3(1.0);
+              diffuseColor.rgb = mix(diffuseColor.rgb, colorLinea, linea * 0.7);
+            }`);
+      };
+      material.needsUpdate = true;
+    }
+
+    const ESCALA_UNO = new THREE.Vector3(1, 1, 1);
+
+    // Solo se tienen en cuenta la posición y el giro de la pieza, no su escala: así la
+    // rejilla usa las mismas unidades que el suelo aunque el cargador haya escalado el modelo
+    function actualizarMatrizRejilla() {
+      if (!modeloActual || !rejillas.pieza) return;
+      uRejilla.uMatrizPieza.value
+        .compose(modeloActual.position, modeloActual.quaternion, ESCALA_UNO)
+        .invert();
+    }
+
+    /* --- Suelo: rejilla y flechas -------------------------------- */
+    const grupoSuelo = new THREE.Group();
+    grupoSuelo.visible = false;
+    escena.add(grupoSuelo);
+
+    const lineasSuelo = new THREE.LineSegments(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: COLOR_REJILLA_SUELO, transparent: true, opacity: 0.35 })
+    );
+    lineasSuelo.frustumCulled = false;
+    grupoSuelo.add(lineasSuelo);
+
+    // Flecha plana, tumbada sobre el suelo, de longitud 1 y apuntando hacia +X
+    function crearGeometriaFlecha() {
+      const forma = new THREE.Shape();
+      forma.moveTo(0, -0.12);
+      forma.lineTo(0.6, -0.12);
+      forma.lineTo(0.6, -0.3);
+      forma.lineTo(1, 0);
+      forma.lineTo(0.6, 0.3);
+      forma.lineTo(0.6, 0.12);
+      forma.lineTo(0, 0.12);
+      forma.closePath();
+
+      const geometria = new THREE.ShapeGeometry(forma);
+      geometria.rotateX(-Math.PI / 2);
+      return geometria;
+    }
+
+    const geometriaFlecha = crearGeometriaFlecha();
+    const materialFlecha = new THREE.MeshBasicMaterial({ color: COLOR_FLECHAS, side: THREE.DoubleSide });
+    const flechaLeft = new THREE.Mesh(geometriaFlecha, materialFlecha);
+    const flechaRight = new THREE.Mesh(geometriaFlecha, materialFlecha);
+    flechaLeft.rotation.y = Math.PI / 2;   // apunta hacia -Z (la vista Left mira desde +Z)
+    flechaRight.rotation.y = Math.PI;      // apunta hacia -X (la vista Right mira desde +X)
+    grupoSuelo.add(flechaLeft, flechaRight);
+
+    // Coloca el suelo bajo la pieza (según su posición actual) y reconstruye la rejilla
+    function reconstruirSuelo(paso) {
+      modeloActual.updateMatrixWorld(true);
+      const caja = new THREE.Box3().setFromObject(modeloActual);
+      const tam = caja.getSize(new THREE.Vector3());
+      const centro = caja.getCenter(new THREE.Vector3());
+      const mayor = Math.max(tam.x, tam.y, tam.z) || 1;
+      const sueloY = caja.min.y - mayor * 0.0005;
+
+      // Flechas: tumbadas en el suelo, a un lado de la pieza y apuntando hacia ella
+      const base = Math.max(tam.x, tam.z) || mayor;
+      const largo = base * 0.35;
+      const margen = largo * 0.3;
+      const yFlecha = sueloY + mayor * 0.001;
+
+      flechaLeft.scale.setScalar(largo);
+      flechaLeft.position.set(centro.x, yFlecha, caja.max.z + margen + largo);
+      flechaLeft.visible = flechas.left;
+
+      flechaRight.scale.setScalar(largo);
+      flechaRight.position.set(caja.max.x + margen + largo, yFlecha, centro.z);
+      flechaRight.visible = flechas.right;
+
+      // Rejilla: alineada con la esquina mínima de la pieza y con un margen alrededor
+      lineasSuelo.visible = rejillas.suelo;
+      if (!rejillas.suelo) return;
+
+      const relleno = Math.max(2, Math.ceil(base * 0.25 / paso));
+      let iMin = -relleno;
+      let iMax = Math.ceil(tam.x / paso) + relleno;
+      let jMin = -relleno;
+      let jMax = Math.ceil(tam.z / paso) + relleno;
+
+      // Límite de líneas (con pasos muy pequeños se recorta el exceso por los extremos)
+      const excesoX = (iMax - iMin) - MAX_LINEAS_REJILLA;
+      if (excesoX > 0) { iMin += Math.ceil(excesoX / 2); iMax -= Math.floor(excesoX / 2); }
+      const excesoZ = (jMax - jMin) - MAX_LINEAS_REJILLA;
+      if (excesoZ > 0) { jMin += Math.ceil(excesoZ / 2); jMax -= Math.floor(excesoZ / 2); }
+
+      const x0 = caja.min.x;
+      const z0 = caja.min.z;
+      const xMin = x0 + iMin * paso;
+      const xMax = x0 + iMax * paso;
+      const zMin = z0 + jMin * paso;
+      const zMax = z0 + jMax * paso;
+
+      const posiciones = [];
+      for (let i = iMin; i <= iMax; i++) {
+        const x = x0 + i * paso;
+        posiciones.push(x, sueloY, zMin, x, sueloY, zMax);
+      }
+      for (let j = jMin; j <= jMax; j++) {
+        const z = z0 + j * paso;
+        posiciones.push(xMin, sueloY, z, xMax, sueloY, z);
+      }
+
+      lineasSuelo.geometry.dispose();
+      const geometria = new THREE.BufferGeometry();
+      geometria.setAttribute("position", new THREE.Float32BufferAttribute(posiciones, 3));
+      lineasSuelo.geometry = geometria;
+    }
+
+    function marcarBoton(boton, activo) {
+      boton.classList.toggle("activo", activo);
+      boton.setAttribute("aria-pressed", String(activo));
+    }
+
+    // Aplica el estado actual: botones, indicador, rejilla de la pieza, rejilla del suelo y flechas
+    function aplicarSuelo() {
+      marcarBoton(botonRejillaSuelo, rejillas.suelo);
+      marcarBoton(botonRejillaPieza, rejillas.pieza);
+      marcarBoton(botonFlechaLeft, flechas.left);
+      marcarBoton(botonFlechaRight, flechas.right);
+      botonRejillaFina.disabled = nivelRejilla === 0;
+      botonRejillaGruesa.disabled = nivelRejilla === NIVELES_REJILLA.length - 1;
+
+      const pasoMm = NIVELES_REJILLA[nivelRejilla];
+      const paso = pasoMm / mmPorUnidad;   // en unidades del modelo
+
+      uRejilla.uPaso.value = paso;
+      uRejilla.uActiva.value = rejillas.pieza ? 1 : 0;
+
+      infoRejilla.textContent = "Rejilla: " + pasoMm + " mm";
+      infoRejilla.hidden = !modeloActual || !(rejillas.suelo || rejillas.pieza);
+
+      grupoSuelo.visible = Boolean(modeloActual);
+      if (modeloActual) reconstruirSuelo(paso);
+
+      hayCambios = true;
+    }
+
+    botonRejillaSuelo.addEventListener("click", () => {
+      rejillas.suelo = !rejillas.suelo;
+      aplicarSuelo();
+    });
+
+    botonRejillaPieza.addEventListener("click", () => {
+      rejillas.pieza = !rejillas.pieza;
+      aplicarSuelo();
+    });
+
+    botonRejillaFina.addEventListener("click", () => {
+      if (nivelRejilla > 0) { nivelRejilla--; aplicarSuelo(); }
+    });
+
+    botonRejillaGruesa.addEventListener("click", () => {
+      if (nivelRejilla < NIVELES_REJILLA.length - 1) { nivelRejilla++; aplicarSuelo(); }
+    });
+
+    botonFlechaLeft.addEventListener("click", () => {
+      flechas.left = !flechas.left;
+      aplicarSuelo();
+    });
+
+    botonFlechaRight.addEventListener("click", () => {
+      flechas.right = !flechas.right;
+      aplicarSuelo();
+    });
+
+    /* ---------------------------------------------------------
+       ENLACE Y CAPTURA
+    --------------------------------------------------------- */
+    let temporizadorToast = null;
+
+    function mostrarToast(texto) {
+      toast.textContent = texto;
+      toast.hidden = false;
+      clearTimeout(temporizadorToast);
+      temporizadorToast = setTimeout(() => { toast.hidden = true; }, 2500);
+    }
+
+    // Redondea a 2 decimales (y evita el "-0")
+    function redondear(valor) {
+      return Math.round(valor * 100) / 100 + 0;
+    }
+
+    // Dirección con el estado actual del visor. Los botones y valores que están
+    // "apagados" no se incluyen. La vista de cámara es la última elegida con los
+    // botones (o la inicial), no un ángulo libre.
+    function construirEnlace() {
+      const q = new URLSearchParams();
+
+      if (nombreModelo) q.set("modelo", nombreModelo);
+      q.set("fondo", fondoActual);
+      q.set("tamano", selectorTamano.value);
+      q.set("orientacion", vistaActual);
+
+      // Aristas
+      q.set("color", colorActual);
+      q.set("grosor", String(materialAristas.linewidth));
+      q.set("angulo", String(anguloAristas));
+      if (verAristas) q.set("vista", "aristas");
+      if (verOcultas) q.set("ocultas", "1");
+
+      // Rejillas y flechas
+      if (rejillas.suelo) q.set("rejillasuelo", "1");
+      if (rejillas.pieza) q.set("rejillapieza", "1");
+      if (rejillas.suelo || rejillas.pieza) q.set("paso", String(NIVELES_REJILLA[nivelRejilla]));
+      const unidad = parametros.get("unidad");
+      if (unidad) q.set("unidad", unidad);
+      if (flechas.left) q.set("flechaleft", "1");
+      if (flechas.right) q.set("flecharight", "1");
+
+      // Giro actual de la pieza: se descompone en X, Y y Z (aplicados en ese orden)
+      if (modeloActual) {
+        const giro = new THREE.Euler().setFromQuaternion(modeloActual.quaternion, "ZYX");
+        [["rotx", giro.x], ["roty", giro.y], ["rotz", giro.z]].forEach(([nombre, radianes]) => {
+          const grados = redondear(THREE.MathUtils.radToDeg(radianes));
+          if (grados !== 0) q.set(nombre, String(grados));
+        });
+      }
+
+      if (bloqueado) q.set("bloqueo", "1");
+
+      return window.location.href.split(/[?#]/)[0] + "?" + q.toString();
+    }
+
+    // Si el navegador o el iframe no permiten copiar, se muestra el enlace para copiarlo a mano
+    function mostrarPanelEnlace(enlace) {
+      campoEnlace.value = enlace;
+      panelEnlace.hidden = false;
+      campoEnlace.focus();
+      campoEnlace.select();
+      mostrarToast("Copia el enlace con Ctrl+C");
+    }
+
+    campoEnlace.addEventListener("blur", () => { panelEnlace.hidden = true; });
+
+    botonEnlace.addEventListener("click", async () => {
+      const enlace = construirEnlace();
+      try {
+        await navigator.clipboard.writeText(enlace);
+        mostrarToast("Enlace copiado");
+      } catch (error) {
+        mostrarPanelEnlace(enlace);
+      }
+    });
+
+    // Captura PNG de lo que se ve (con el color de fondo elegido)
+    botonCaptura.addEventListener("click", () => {
+      actualizarMatrizRejilla();
+      renderer.render(escena, camara);   // el lienzo debe tener el último fotograma
+
+      const origen = renderer.domElement;
+      const lienzoFinal = document.createElement("canvas");
+      lienzoFinal.width = origen.width;
+      lienzoFinal.height = origen.height;
+
+      const contexto = lienzoFinal.getContext("2d");
+      contexto.fillStyle = getComputedStyle(contenedor).backgroundColor;
+      contexto.fillRect(0, 0, lienzoFinal.width, lienzoFinal.height);
+      contexto.drawImage(origen, 0, 0);
+
+      lienzoFinal.toBlob(blob => {
+        if (!blob) {
+          mostrarToast("No se pudo crear la captura");
+          return;
+        }
+
+        const nombre = nombreModelo.replace(/\.[^.]+$/, "") || "visor";
+        const enlace = document.createElement("a");
+        enlace.href = URL.createObjectURL(blob);
+        enlace.download = "captura-" + nombre + ".png";
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+
+        mostrarToast("Captura generada");
+      }, "image/png");
+    });
+
+    /* ---------------------------------------------------------
+       MENSAJES DE ESTADO
+    --------------------------------------------------------- */
+    function mostrarEstado(texto) {
+      estado.textContent = texto;
+      estado.style.display = "flex";
+    }
+
+    function ocultarEstado() {
+      estado.style.display = "none";
+    }
+
+    /* ---------------------------------------------------------
+       GESTIÓN DEL MODELO (cargar, mostrar, sustituir)
+    --------------------------------------------------------- */
+    let modeloActual = null;
+    let mmPorUnidad = 1;      // milímetros que mide una unidad del modelo cargado
+    let nombreModelo = "";    // nombre del archivo cargado (para el enlace)
+    let poseInicial = null;   // posición y giro de la pieza justo después de cargarla
+    let idCarga = 0;
+
+    function liberarRecursos(objeto) {
+      objeto.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        mats.forEach(m => {
+          if (m === materialAristas) return;
+          Object.values(m).forEach(v => { if (v && v.isTexture) v.dispose(); });
+          m.dispose();
+        });
+      });
+    }
+
+    function limpiarModelo() {
+      if (!modeloActual) return;
+      escena.remove(modeloActual);
+      liberarRecursos(modeloActual);
+      modeloActual = null;
+      capasAristas.length = 0;
+      capasOcultas.length = 0;
+      materialesOcultas.length = 0;
+      materialesSolidos.clear();
+      aplicarSuelo();
+      hayCambios = true;
+    }
+
+    function prepararCapas(objeto) {
+      const mallas = [];
+      objeto.traverse(o => { if (o.isMesh) mallas.push(o); });
+
+      mallas.forEach(malla => {
+        // Material sólido: se empuja hacia atrás para que las aristas se vean completas
+        // (el factor se calcula en ajustarProfundidadSolidos según el grosor)
+        const mats = Array.isArray(malla.material) ? malla.material : [malla.material];
+        mats.forEach(m => {
+          m.polygonOffset = true;
+          m.polygonOffsetUnits = 1;
+          if (!materialesSolidos.has(m)) {
+            aplicarRejillaPieza(m);
+            materialesSolidos.add(m);
+          }
+        });
+
+        // Aristas marcadas (líneas con grosor ajustable)
+        const geometriaAristas = new THREE.EdgesGeometry(malla.geometry, anguloAristas);
+        const geometriaLineas = new LineSegmentsGeometry().fromEdgesGeometry(geometriaAristas);
+        geometriaAristas.dispose();
+
+        const aristas = new LineSegments2(geometriaLineas, materialAristas);
+        malla.add(aristas);
+        capasAristas.push(aristas);
+
+        // Aristas ocultas: las mismas líneas, discontinuas y dibujadas solo donde la
+        // pieza las tapa (la raya se mide según el tamaño de cada malla)
+        if (!malla.geometry.boundingSphere) malla.geometry.computeBoundingSphere();
+        const radio = malla.geometry.boundingSphere ? malla.geometry.boundingSphere.radius : 1;
+
+        const materialOculta = new LineMaterial({
+          dashed: true,
+          dashSize: radio * RAYA_OCULTAS,
+          gapSize: radio * HUECO_OCULTAS,
+          depthFunc: THREE.GreaterDepth,
+          depthWrite: false
+        });
+        const ocultas = new LineSegments2(geometriaLineas, materialOculta);
+        ocultas.computeLineDistances();
+        ocultas.renderOrder = 1;   // después del sólido, para comparar con su profundidad
+        malla.add(ocultas);
+        capasOcultas.push(ocultas);
+        materialesOcultas.push(materialOculta);
+      });
+
+      sincronizarOcultas();
+      ajustarProfundidadSolidos();
+    }
+
+    // Giro inicial por URL (?rotx, ?roty, ?rotz, en grados). Se aplica sobre los ejes
+    // del mundo en este orden: primero X, después Y y por último Z.
+    const giroInicial = {
+      x: parseFloat(parametros.get("rotx")) || 0,
+      y: parseFloat(parametros.get("roty")) || 0,
+      z: parseFloat(parametros.get("rotz")) || 0
+    };
+
+    const EJES_MUNDO = {
+      x: new THREE.Vector3(1, 0, 0),
+      y: new THREE.Vector3(0, 1, 0),
+      z: new THREE.Vector3(0, 0, 1)
+    };
+
+    // Gira la pieza 90° sobre un eje del mundo y la vuelve a centrar
+    function girarPieza(eje) {
+      if (!modeloActual) return;
+
+      modeloActual.rotateOnWorldAxis(EJES_MUNDO[eje], Math.PI / 2);
+      modeloActual.updateMatrixWorld(true);
+
+      const centro = new THREE.Box3().setFromObject(modeloActual)
+        .getCenter(new THREE.Vector3());
+      modeloActual.position.sub(centro);
+
+      aplicarSuelo();
+      hayCambios = true;
+    }
+
+    function encuadrar(objeto) {
+      // Esquina mínima de la pieza (en su propio espacio, antes de girarla):
+      // origen de la rejilla sobre la pieza
+      uRejilla.uOrigen.value.copy(new THREE.Box3().setFromObject(objeto).min);
+
+      // Giro inicial
+      Object.keys(giroInicial).forEach(eje => {
+        if (giroInicial[eje]) {
+          objeto.rotateOnWorldAxis(EJES_MUNDO[eje], THREE.MathUtils.degToRad(giroInicial[eje]));
+        }
+      });
+      objeto.updateMatrixWorld(true);
+
+      const caja = new THREE.Box3().setFromObject(objeto);
+      const centro = caja.getCenter(new THREE.Vector3());
+      const diagonal = caja.getSize(new THREE.Vector3()).length() || 1;
+
+      objeto.position.sub(centro);
+      poseInicial = {
+        posicion: objeto.position.clone(),
+        cuaternion: objeto.quaternion.clone()
+      };
+
+      distanciaCamara = diagonal * 1.2;
+      mitadAlto = diagonal * 0.5;
+      camara.near = distanciaCamara / 100;
+      camara.far = distanciaCamara * 100;
+      actualizarProyeccion(contenedor.clientWidth / contenedor.clientHeight || 1);
+
+      controles.minZoom = 0.2;
+      controles.maxZoom = 10;
+
+      irAVista(orientacionInicial);
+    }
+
+    function mostrarModelo(objeto) {
+      modeloActual = objeto;
+      escena.add(objeto);
+      prepararCapas(objeto);
+      encuadrar(objeto);
+      aplicarSuelo();
+      aplicarVista();
+      ocultarEstado();
+      ajustarTamano();
+    }
+
+    /**
+     * Carga un modelo desde una URL (servidor o archivo local).
+     * esTemporal = true cuando la URL se creó con URL.createObjectURL.
+     */
+    function cargarModelo(url, extension, nombreVisible, esTemporal, mensajeError) {
+      const id = ++idCarga;
+      mmPorUnidad = unidadParaFormato(extension);
+      mostrarEstado("Cargando «" + nombreVisible + "»…");
+
+      const liberarUrl = () => { if (esTemporal) URL.revokeObjectURL(url); };
+
+      const alCargar = objeto => {
+        liberarUrl();
+        if (id !== idCarga) { liberarRecursos(objeto); return; }
+        limpiarModelo();
+        nombreModelo = nombreVisible;
+        mostrarModelo(objeto);
+      };
+
+      const alFallar = error => {
+        liberarUrl();
+        if (id !== idCarga) return;
+        console.error(error);
+        limpiarModelo();
+        mostrarEstado(mensajeError);
+      };
+
+      if (extension === "stl") {
+        new STLLoader().load(url, geometria => {
+          const material = new THREE.MeshStandardMaterial({
+            color: COLOR_SOLIDO_STL, metalness: 0.1, roughness: 0.6
+          });
+          alCargar(new THREE.Mesh(geometria, material));
+        }, undefined, alFallar);
+      } else if (extension === "glb" || extension === "gltf") {
+        new GLTFLoader().load(url, gltf => alCargar(gltf.scene), undefined, alFallar);
+      } else if (extension === "3mf") {
+        new ThreeMFLoader().load(url, alCargar, undefined, alFallar);
+      } else {
+        liberarUrl();
+        mostrarEstado("Formato no admitido. Usa: " + FORMATOS);
+      }
+    }
+
+    /* ---------------------------------------------------------
+       CARGA DESDE EL ORDENADOR (botón y arrastrar y soltar)
+    --------------------------------------------------------- */
+    function cargarArchivoLocal(archivo) {
+      // Si el botón "Subir archivo" está oculto, tampoco se admite arrastrar y soltar
+      if (!archivo || botonArchivo.hidden) return;
+
+      const extension = archivo.name.split(".").pop().toLowerCase();
+      if (!EXTENSIONES.includes(extension)) {
+        mostrarEstado("Formato no admitido. Usa: " + FORMATOS);
+        return;
+      }
+
+      // El nombre del archivo se ve al pasar el ratón por el botón
+      botonArchivo.title = archivo.name;
+      cargarModelo(
+        URL.createObjectURL(archivo),
+        extension,
+        archivo.name,
+        true,
+        "No se pudo leer «" + archivo.name + "». Comprueba que es un archivo 3D válido."
+      );
+    }
+
+    botonArchivo.addEventListener("click", () => entradaArchivo.click());
+
+    entradaArchivo.addEventListener("change", () => {
+      cargarArchivoLocal(entradaArchivo.files[0]);
+      entradaArchivo.value = ""; // permite volver a elegir el mismo archivo
+    });
+
+    ["dragenter", "dragover"].forEach(tipo => {
+      contenedor.addEventListener(tipo, e => {
+        e.preventDefault();
+        if (!botonArchivo.hidden) contenedor.classList.add("arrastrando");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(tipo => {
+      contenedor.addEventListener(tipo, e => {
+        e.preventDefault();
+        contenedor.classList.remove("arrastrando");
+      });
+    });
+
+    contenedor.addEventListener("drop", e => {
+      cargarArchivoLocal(e.dataTransfer.files[0]);
+    });
+
+    // Devuelve la pieza y la cámara a la posición de partida, como al cargar el modelo
+    botonCentrar.addEventListener("click", () => {
+      if (!modeloActual || !poseInicial) return;
+
+      modeloActual.position.copy(poseInicial.posicion);
+      modeloActual.quaternion.copy(poseInicial.cuaternion);
+      irAVista(orientacionInicial);
+      aplicarSuelo();
+    });
+
+    botonGirarX.addEventListener("click", () => girarPieza("x"));
+    botonGirarY.addEventListener("click", () => girarPieza("y"));
+    botonGirarZ.addEventListener("click", () => girarPieza("z"));
+
+    /* ---------------------------------------------------------
+       CARGA INICIAL DESDE EL SERVIDOR (parámetro ?modelo=...)
+    --------------------------------------------------------- */
+    const modelo = parametros.get("modelo") || MODELO_POR_DEFECTO;
+
+    if (modelo) {
+      cargarModelo(
+        "./models/" + encodeURIComponent(modelo),
+        modelo.split(".").pop().toLowerCase(),
+        modelo,
+        false,
+        "No se pudo cargar «" + modelo + "». Comprueba que existe en la carpeta models, o elige un archivo."
+      );
+    } else {
+      mostrarEstado("Elige o suelta aquí un archivo (" + FORMATOS + ")");
+    }
+
+    /* ---------------------------------------------------------
+       FONDO
+    --------------------------------------------------------- */
+    let fondoActual = "fondo2";
+
+    function cambiarFondo(color) {
+      fondoActual = color === "fondo1" ? "fondo1" : "fondo2";
+      contenedor.style.background =
+        color === "fondo1" ? "var(--fondo1)" : "var(--fondo2)";
+
+      botonFondo1.classList.toggle("activo", color === "fondo1");
+      botonFondo2.classList.toggle("activo", color === "fondo2");
+    }
+
+    botonFondo1.addEventListener("click", () => cambiarFondo("fondo1"));
+    botonFondo2.addEventListener("click", () => cambiarFondo("fondo2"));
+
+    const fondoInicial = parametros.get("fondo");
+    cambiarFondo(fondoInicial === "fondo1" ? "fondo1" : "fondo2");
+
+    /* ---------------------------------------------------------
+       TAMAÑO
+    --------------------------------------------------------- */
+    function cambiarTamano(tamano) {
+      const alturas = {
+        small: "300px",
+        medium: "450px",
+        large: "65vh"
+      };
+
+      selectorTamano.value = tamano;
+      contenedor.style.height = alturas[tamano];
+    }
+
+    selectorTamano.addEventListener("change", () => {
+      cambiarTamano(selectorTamano.value);
+    });
+
+    const tamanosPermitidos = ["small", "medium", "large"];
+    const tamanoSolicitado = parametros.get("tamano");
+
+    cambiarTamano(
+      tamanosPermitidos.includes(tamanoSolicitado) ? tamanoSolicitado : "medium"
+    );
+
+    /* ---------------------------------------------------------
+       VISIBILIDAD DE LOS CONTROLES (?show...=0|1)
+    --------------------------------------------------------- */
+    // Cada control se oculta o se muestra con "show" + su nombre (data-mostrar),
+    // por ejemplo ?showgirar=0. Con ?showtodos=0 se ocultan todos y se muestran
+    // solo los que lleven =1 (por ejemplo ?showtodos=0&showcentrar=1).
+    const mostrarPorDefecto = parametros.get("showtodos") !== "0";
+    const controlesConNombre = [...document.querySelectorAll("[data-mostrar]")];
+
+    controlesConNombre.forEach(el => {
+      const valor = parametros.get("show" + el.dataset.mostrar);
+      if (valor === "1") el.hidden = false;
+      else if (valor === "0") el.hidden = true;
+      else el.hidden = !mostrarPorDefecto;
+    });
+
+    // Si no queda ningún control visible, se oculta también la barra (sin hueco)
+    document.getElementById("barra").hidden = controlesConNombre.every(el => el.hidden);
+
+    /* ---------------------------------------------------------
+       ARRANQUE
+    --------------------------------------------------------- */
+    irAVista(orientacionInicial);
+    aplicarBloqueo();
+    aplicarSuelo();
+    aplicarVista();
+    ajustarTamano();
+    animar();
+  </script>
+</body>
+</html>
